@@ -308,18 +308,48 @@ enum WeatherSymbol {
     }
 }
 
-/// Un glifo meteo multicolore: sole giallo, gocce azzurre, nuvola bianca o
-/// grigia secondo l'aspetto. È lo stile di sistema, e su fondo neutro fa da
-/// solo il lavoro che prima faceva la tinta della pagina.
+/// Un glifo meteo a colori: sole giallo, gocce azzurre, fulmine giallo, e la
+/// nuvola **grigia nel chiaro e bianca nello scuro**.
+///
+/// Non è `.multicolor`: quella modalità disegna la nuvola sempre bianca, perché
+/// Meteo di Apple la usa solo su cieli scuri. Sul grigio raggruppato del chiaro
+/// la nuvola della hero si confondeva con lo sfondo, e nella striscia oraria,
+/// che sta su una card bianca, spariva del tutto. Qui ogni simbolo riceve una
+/// palette esplicita, nell'ordine dei suoi livelli (la nuvola è sempre il
+/// primo).
 struct WeatherGlyph: View {
     let symbol: String
     var size: CGFloat = 24
 
+    static let cloud = Color.adaptive(light: "9AA3AF", dark: "E5E7EB")
+    static let sun = Color(uiColor: .systemYellow)
+    static let rain = Color(uiColor: .systemBlue)
+    static let snow = Color.adaptive(light: "5AC8FA", dark: "8FD8FF")
+    static let moon = Color.adaptive(light: "8E8EA0", dark: "E5E5EA")
+
     var body: some View {
+        let colori = Self.palette(for: symbol)
         Image(systemName: symbol)
-            .symbolRenderingMode(.multicolor)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(colori.0, colori.1, colori.2)
             .font(.system(size: size))
             .frame(width: size * 1.3, height: size * 1.15)
             .accessibilityHidden(true)
+    }
+
+    /// I colori dei livelli del simbolo, dal primo al terzo.
+    static func palette(for symbol: String) -> (Color, Color, Color) {
+        if symbol.hasPrefix("sun.max") { return (sun, sun, sun) }
+        if symbol.hasPrefix("sunrise") || symbol.hasPrefix("sunset") { return (sun, cloud, cloud) }
+        if symbol == "snowflake" { return (snow, snow, snow) }
+        if symbol.hasPrefix("moon") { return (moon, sun, sun) }
+        if symbol.hasPrefix("cloud.sun") { return (cloud, sun, sun) }
+        if symbol.hasPrefix("cloud.moon") { return (cloud, moon, moon) }
+        if symbol.hasPrefix("cloud.bolt") { return (cloud, sun, rain) }
+        if symbol.hasPrefix("cloud.snow") || symbol.hasPrefix("cloud.sleet") { return (cloud, snow, snow) }
+        if symbol.hasPrefix("cloud.rain") || symbol.hasPrefix("cloud.drizzle") || symbol.hasPrefix("cloud.heavyrain") {
+            return (cloud, rain, rain)
+        }
+        return (cloud, cloud, cloud)
     }
 }

@@ -39,7 +39,7 @@ enum PrecipIntensity {
 
     var color: Color {
         switch self {
-        case .none: return Color.black.opacity(0.15)
+        case .none: return Color.primary.opacity(0.15)
         case .light: return Color(hex: "7FB3E8")
         case .moderate: return Color(hex: "3B82F6")
         // Il corallo è già l'accento della dashboard.

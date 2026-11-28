@@ -28,8 +28,6 @@ struct HourlyDetailView: View {
     @State private var selectedHour: Int?
     @State private var metric: HourlyMetric
 
-    private let cream = Color(red: 252 / 255, green: 249 / 255, blue: 246 / 255)
-    private let coral = Color(red: 236 / 255, green: 104 / 255, blue: 90 / 255)
 
     init(
         hourly: [HourlyForecast],
@@ -366,7 +364,7 @@ struct HourlyDetailView: View {
                     .foregroundColor(.gray)
                 Text(section.headline(point?.forecast))
                     .font(.system(size: 34, weight: .light))
-                    .foregroundColor(.black)
+                    .foregroundStyle(.primary)
                 Text(section.caption(point?.forecast))
                     .font(.system(size: 12))
                     .foregroundColor(.gray)
@@ -427,12 +425,12 @@ struct HourlyDetailView: View {
                                     width: .fixed(9),
                                     height: .fixed(2)
                                 )
-                                .foregroundStyle(.black.opacity(0.35))
+                                .foregroundStyle(Color.primary.opacity(0.35))
                             }
                         }
                         if let hour = point?.hour {
                             RuleMark(x: .value("Ora", hour))
-                                .foregroundStyle(.black.opacity(0.35))
+                                .foregroundStyle(Color.primary.opacity(0.35))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         }
                     }

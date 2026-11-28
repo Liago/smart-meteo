@@ -623,7 +623,7 @@ enum UVScale {
 
 /// Colore per l'umidità relativa: dal secco ambrato all'afoso blu pieno.
 func humidityColor(_ pct: Double) -> Color {
-    guard pct.isFinite else { return Color.black.opacity(0.15) }
+    guard pct.isFinite else { return Color.primary.opacity(0.15) }
     if pct >= 80 { return Color(hex: "3B82F6") }
     if pct >= 60 { return Color(hex: "60A5FA") }
     if pct >= 30 { return Color(hex: "7FB3E8") }
@@ -632,7 +632,7 @@ func humidityColor(_ pct: Double) -> Color {
 
 /// Colore per una temperatura in °C, dal freddo viola al caldo rosso.
 func tempColor(_ celsius: Double) -> Color {
-    guard celsius.isFinite else { return Color.black.opacity(0.15) }
+    guard celsius.isFinite else { return Color.primary.opacity(0.15) }
     if celsius >= 35 { return Color(hex: "DC2626") }
     if celsius >= 28 { return Color(hex: "F97316") }
     if celsius >= 20 { return Color(hex: "CA8A04") }

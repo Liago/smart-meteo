@@ -17,6 +17,21 @@ enum HeroText {
         return "\(Units.temp(hi)) / \(Units.temp(lo))"
     }
 
+    /// La condizione in parole.
+    ///
+    /// Alcune fonti mandano in `condition_text` il **codice WMO** invece della
+    /// frase («3» per coperto), e la hero lo scriveva così com'era. Un numero
+    /// passa dall'etichetta italiana del codice; «UNKNOWN» dalla famiglia.
+    static func conditionText(_ current: ForecastCurrent, condition: SkyCondition) -> String {
+        let testo = current.conditionText.trimmingCharacters(in: .whitespaces)
+        if let codice = Int(testo) ?? (testo.isEmpty ? current.conditionCode.flatMap { Int($0) } : nil) {
+            let label = WeatherDescriptionEngine.conditionLabel(for: codice)
+            return label.prefix(1).uppercased() + label.dropFirst()
+        }
+        if testo.isEmpty || testo.uppercased() == "UNKNOWN" { return condition.label }
+        return testo
+    }
+
     /// «Max 11° · Min 4° · Percepita 7°», con i pezzi che ci sono.
     static func summary(current: ForecastCurrent, today: DailyForecast?) -> String {
         var parti: [String] = []
@@ -52,7 +67,9 @@ enum HeroText {
         guard let direzione = current.windDirectionLabel else {
             return "\(apertura), \(Units.windSpeed(fromMs: vento)) di vento."
         }
-        return "\(apertura), brezza da \(direzione.lowercased())."
+        // Le sigle («NNW») restano maiuscole; una parola («nord-ovest») no.
+        let da = direzione.count <= 3 ? direzione.uppercased() : direzione.lowercased()
+        return "\(apertura), brezza da \(da)."
     }
 
     // MARK: Nowcast
