@@ -205,7 +205,7 @@ struct HourlyDetailView: View {
                     .frame(width: 38, height: 38)
                     .background(
                         RoundedRectangle(cornerRadius: 13)
-                            .fill(Color.white.opacity(0.8))
+                            .fill(Duet.control)
                     )
             }
             .buttonStyle(.plain)

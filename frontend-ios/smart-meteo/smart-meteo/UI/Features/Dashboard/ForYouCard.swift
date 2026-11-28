@@ -56,27 +56,32 @@ enum ForYouKey: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var fill: Color {
+    /// Il colore della scheda: tag, icona e la sua tinta di fondo. Due valori,
+    /// chiaro e scuro, perché il tag è testo e deve reggere su entrambi.
+    var tagColor: Color {
         switch self {
-        case .snow: return Color(hex: "E3EDF7")
-        case .garden: return Color(hex: "E4F0E3")
-        case .solar: return Color(hex: "FBEED2")
-        case .sky: return Color(hex: "E4E6F4")
-        case .activities: return Color(hex: "DFEFEF")
-        case .pollen: return Color(hex: "F6E3D6")
-        case .sea: return Color(hex: "DCECF2")
+        case .snow: return .adaptive(light: "2F64A0", dark: "7FB2EC")
+        case .garden: return .adaptive(light: "1F7A35", dark: "5FD47E")
+        case .solar: return .adaptive(light: "8A6000", dark: "FFD45C")
+        case .sky: return .adaptive(light: "4B49B8", dark: "A9A7FF")
+        case .activities: return .adaptive(light: "B25000", dark: "FFA552")
+        case .pollen: return .adaptive(light: "A24B1F", dark: "FF9D6B")
+        case .sea: return .adaptive(light: "1D6A8A", dark: "6CC3E8")
         }
     }
 
-    var tagColor: Color {
+    var fill: Color { tagColor.opacity(0.15) }
+
+    /// Il simbolo nell'angolo della scheda.
+    var symbol: String {
         switch self {
-        case .snow: return Color(hex: "3D6FA8")
-        case .garden: return Color(hex: "2F7D43")
-        case .solar: return Color(hex: "9A6A1E")
-        case .sky: return Color(hex: "4C5C93")
-        case .activities: return Color(hex: "2F7D7D")
-        case .pollen: return Color(hex: "A2603C")
-        case .sea: return Color(hex: "2E6E8E")
+        case .snow: return "snowflake"
+        case .garden: return "leaf.fill"
+        case .solar: return "bolt.fill"
+        case .sky: return "moon.stars.fill"
+        case .activities: return "figure.run"
+        case .pollen: return "allergens"
+        case .sea: return "water.waves"
         }
     }
 

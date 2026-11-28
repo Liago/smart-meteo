@@ -14,7 +14,7 @@ struct LoginView: View {
     @StateObject private var viewModel = LoginViewModel()
     @Environment(\.dismiss) var dismiss
 
-    var theme: WeatherTheme = WeatherTheme.of(.clear)
+    var theme: WeatherTheme = WeatherTheme.of(.rain)
 
     /// Quale campo ha il fuoco: serve a far passare «Invio» dall'email alla
     /// password e da lì all'accesso, invece di costringere a due tocchi.
@@ -77,14 +77,14 @@ struct LoginView: View {
     private var intestazione: some View {
         VStack(alignment: .leading, spacing: 6) {
             Image(systemName: "cloud.sun.fill")
-                .font(.system(size: 42))
-                // L'accento del tema al posto del giallo-arancio fisso: la
-                // schermata di accesso non è un'isola con una sua tavolozza.
-                .foregroundStyle(theme.accent, theme.hero)
+                .font(.system(size: 46))
+                // Multicolore come i glifi del resto dell'app: la schermata di
+                // accesso non è un'isola con una sua tavolozza.
+                .symbolRenderingMode(.multicolor)
                 .padding(.bottom, 6)
 
-            Text("Bentornato")
-                .font(.duetDisplay(30))
+            Text("Accedi a Smart Meteo")
+                .font(.largeTitle.weight(.bold))
                 .foregroundColor(Duet.ink)
 
             Text("Accedi per sincronizzare le tue località preferite su tutti i dispositivi.")

@@ -1,25 +1,47 @@
 import SwiftUI
+import UIKit
 
-/// Il tema visivo della dashboard, che **segue il meteo**.
+/// Il linguaggio visivo dell'app, dal revamp nativo (2026-11).
 ///
-/// È la decisione portante del ridisegno: lo sfondo, l'hero, l'inchiostro e
-/// l'accento non sono costanti dell'app ma della *condizione in corso*. Una
-/// giornata di pioggia non deve avere lo stesso crema di una giornata di sole,
-/// perché il colore è la prima informazione che arriva — prima ancora del
-/// numero.
+/// Il ridisegno di settembre tingeva **tutta la pagina** del colore della
+/// condizione — crema col sole, azzurro con la pioggia — e per farlo forzava la
+/// modalità chiara: i pastelli non hanno una versione scura leggibile. Il revamp
+/// sceglie l'opposto, seguendo le Human Interface Guidelines: fondo e superfici
+/// sono i **colori semantici di sistema**, quindi chiaro e scuro arrivano gratis
+/// e restano coerenti con il resto di iOS, e la condizione meteo vive in due
+/// posti soli — il glifo multicolore e l'**accento** (tab bar, link, grafici).
 ///
-/// I valori vengono dal documento di handoff (`ios Redisign/README.md`).
-/// Sereno, nuvoloso e pioggia sono dichiarati lì; neve e temporale sono
-/// l'estensione prevista dal documento stesso, costruita con la stessa logica:
-/// `page` chiarissimo, `hero` una tinta piena ma tenue, `ink` scuro della
-/// stessa famiglia, `accent` saturo.
+/// I nomi dei token (`Duet`, `WeatherTheme`) restano quelli di prima di
+/// proposito: le schermate secondarie (dettaglio orario, fonti, avvisi
+/// personali, schede) li leggono già, e ridefinirne i valori le porta sul nuovo
+/// linguaggio — scuro compreso — senza riscriverle una per una.
+///
+/// Riferimento: il canvas di design «Smart Meteo iOS — Revamp».
+
+// MARK: - Colori adattivi
+
+extension Color {
+    /// Un colore con due valori, chiaro e scuro, risolto da iOS al momento del
+    /// disegno: cambia da solo quando l'utente cambia aspetto.
+    ///
+    /// I due `UIColor` si costruiscono **prima** della closure: iOS la chiama
+    /// a ogni cambio di aspetto, e lì dentro non si deve dipendere da nulla che
+    /// stia sul main actor.
+    static func adaptive(light: String, dark: String) -> Color {
+        let chiaro = UIColor(Color(hex: light))
+        let scuro = UIColor(Color(hex: dark))
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? scuro : chiaro
+        })
+    }
+}
 
 // MARK: - Condizione
 
-/// Le famiglie di condizione che cambiano il tema.
+/// Le famiglie di condizione che cambiano l'accento.
 ///
 /// Sono cinque, non le sette di `WeatherCondition` del backend: nebbia e
-/// nuvoloso condividono lo stesso tema perché nessuno dei due ha un colore
+/// nuvoloso condividono lo stesso accento perché nessuno dei due ha un colore
 /// proprio, e distinguerli darebbe due grigi che nessuno saprebbe leggere.
 enum SkyCondition: String, CaseIterable {
     case clear
@@ -70,7 +92,7 @@ enum SkyCondition: String, CaseIterable {
         }
     }
 
-    /// Il glifo grande e decorativo dell'hero.
+    /// Il glifo della condizione, quando manca un codice più preciso.
     var heroSymbol: String {
         switch self {
         case .clear: return "sun.max.fill"
@@ -80,66 +102,49 @@ enum SkyCondition: String, CaseIterable {
         case .storm: return "cloud.bolt.rain.fill"
         }
     }
+
+    /// L'accento della condizione, in due valori.
+    ///
+    /// Quelli chiari sono scuriti rispetto ai colori di sistema perché fanno
+    /// anche da **testo** (i link, «Dettaglio»): `systemBlue` su bianco sta a
+    /// 4,0:1, sotto la soglia di 4,5 per il testo piccolo. Gli scuri sono
+    /// schiariti per la ragione speculare.
+    var accent: Color {
+        switch self {
+        case .clear: return .adaptive(light: "B85400", dark: "FFB340")
+        case .cloudy: return .adaptive(light: "4F5B6E", dark: "AEB8C8")
+        case .rain: return .adaptive(light: "0A6CDF", dark: "4DA3FF")
+        case .snow: return .adaptive(light: "1F6F92", dark: "7CC4E4")
+        case .storm: return .adaptive(light: "6544B8", dark: "B9A3FF")
+        }
+    }
 }
 
 // MARK: - Tema
 
+/// Il tema di una schermata. Prima ogni campo era una tinta della condizione;
+/// ora solo `accent` lo è, gli altri sono semantici.
 struct WeatherTheme {
-    /// Sfondo pieno della pagina.
+    /// Sfondo della pagina: il grigio raggruppato di sistema.
     let page: Color
-    /// Tinta dell'hero e delle pillole selezionate.
+    /// Riempimento di un elemento selezionato (giorno nel dettaglio orario).
     let hero: Color
-    /// Inchiostro sull'hero: scuro della stessa famiglia, mai nero puro.
+    /// Inchiostro sopra `hero`.
     let ink: Color
-    /// Accento: grafico orario, ore selezionate, toggle.
+    /// Accento: grafici, selezioni, link.
     let accent: Color
-    /// Colore del glifo decorativo dell'hero, più tenue dell'accento perché
-    /// sta *dietro* al numero e non deve competerci.
+    /// Colore di un glifo decorativo.
     let glyph: Color
 
     static func of(_ condition: SkyCondition) -> WeatherTheme {
-        switch condition {
-        case .clear:
-            return WeatherTheme(
-                page: Color(hex: "FDF7F0"),
-                hero: Color(hex: "FBDFBE"),
-                ink: Color(hex: "4A2D1C"),
-                accent: Color(hex: "E2704F"),
-                glyph: Color(hex: "F0B47E")
-            )
-        case .cloudy:
-            return WeatherTheme(
-                page: Color(hex: "F5F5F8"),
-                hero: Color(hex: "DFE3EC"),
-                ink: Color(hex: "2E3440"),
-                accent: Color(hex: "5E7191"),
-                glyph: Color(hex: "5E7191").opacity(0.45)
-            )
-        case .rain:
-            return WeatherTheme(
-                page: Color(hex: "F1F5FA"),
-                hero: Color(hex: "D5E4F3"),
-                ink: Color(hex: "1F3040"),
-                accent: Color(hex: "4A7FB5"),
-                glyph: Color(hex: "4A7FB5").opacity(0.45)
-            )
-        case .snow:
-            return WeatherTheme(
-                page: Color(hex: "EFF4F8"),
-                hero: Color(hex: "E2EDF4"),
-                ink: Color(hex: "233846"),
-                accent: Color(hex: "5A93B8"),
-                glyph: Color(hex: "5A93B8").opacity(0.4)
-            )
-        case .storm:
-            return WeatherTheme(
-                page: Color(hex: "F4F2F8"),
-                hero: Color(hex: "E2DCEF"),
-                ink: Color(hex: "2B2440"),
-                accent: Color(hex: "6D5BA6"),
-                glyph: Color(hex: "6D5BA6").opacity(0.45)
-            )
-        }
+        let accent = condition.accent
+        return WeatherTheme(
+            page: Duet.page,
+            hero: accent.opacity(0.18),
+            ink: Duet.ink,
+            accent: accent,
+            glyph: accent.opacity(0.5)
+        )
     }
 }
 
@@ -148,40 +153,49 @@ struct WeatherTheme {
 /// I token che non dipendono dalla condizione.
 enum Duet {
 
-    // Neutri
-    static let ink = Color(hex: "2A2622")
-    static let inkSecondary = Color(hex: "2A2622").opacity(0.55)
-    static let inkTertiary = Color(hex: "2A2622").opacity(0.42)
-    static let hairline = Color(hex: "2A2622").opacity(0.07)
-    static let surface = Color.white
-    /// Superficie *dentro* una card bianca: le metriche del dettaglio orario.
-    static let surfaceInset = Color(hex: "FAF7F3")
-    static let chip = Color(hex: "F5F1EC")
+    // Fondo e superfici: la scala raggruppata di sistema.
+    static let page = Color(uiColor: .systemGroupedBackground)
+    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    /// Superficie *dentro* una card: le metriche del dettaglio orario, le
+    /// fasce orarie di un giorno aperto.
+    static let surfaceInset = Color(uiColor: .tertiarySystemGroupedBackground)
+    /// Bottoni rotondi sopra la pagina (chiudi, indietro).
+    static let control = Color(uiColor: .tertiarySystemFill)
+    static let chip = Color(uiColor: .tertiarySystemFill)
 
-    // Semantici
-    static let green = Color(hex: "22C55E")
-    static let greenInk = Color(hex: "2F7D43")
-    static let yellow = Color(hex: "C98A15")
-    static let orangeRed = Color(hex: "C2543A")
-    /// Blu del dato: probabilità di pioggia nelle righe dei giorni.
-    static let dataBlue = Color(hex: "4A7FB5")
+    // Inchiostro
+    static let ink = Color.primary
+    static let inkSecondary = Color.secondary
+    static let inkTertiary = Color(uiColor: .tertiaryLabel)
+    static let hairline = Color(uiColor: .separator)
+
+    // Semantici: valori chiari scuriti per reggere come testo su bianco.
+    static let green = Color(uiColor: .systemGreen)
+    static let greenInk = Color.adaptive(light: "248A3D", dark: "30D158")
+    static let yellow = Color.adaptive(light: "9A6400", dark: "FFCC00")
+    static let orangeRed = Color.adaptive(light: "C2410C", dark: "FF7A59")
+    /// Blu del dato: probabilità di pioggia nelle righe dei giorni e delle ore.
+    static let dataBlue = Color.adaptive(light: "1F6FD1", dark: "64B0FF")
+    /// Le barre della pioggia, che non sono testo e possono essere più vive.
+    static let rainBar = Color(uiColor: .systemBlue)
 
     // Tinte delle allerte
-    static let tintYellow = Color(hex: "FBEED2")
-    static let tintOrange = Color(hex: "F6D9CE")
-    static let tintTeal = Color(hex: "DFEFEF")
+    static let tintYellow = Color.adaptive(light: "FFF2CC", dark: "3A2E0A")
+    static let tintOrange = Color.adaptive(light: "FDE2D8", dark: "40201A")
+    static let tintTeal = Color.adaptive(light: "DFF1F1", dark: "12302F")
 
-    // Raggi
+    // Raggi: continui, come le card di sistema.
     static let rSmall: CGFloat = 14
-    static let rCard: CGFloat = 20
-    static let rPanel: CGFloat = 26
+    static let rCard: CGFloat = 22
+    static let rPanel: CGFloat = 24
     static let rSheet: CGFloat = 28
     static let rHero: CGFloat = 30
 
-    // Ombre
-    static let shadowControl = Color.black.opacity(0.05)
-    static let shadowCard = Color(hex: "281C14").opacity(0.06)
-    static let shadowOpenCard = Color(hex: "281C14").opacity(0.13)
+    // Ombre. Su fondo grigio la gerarchia la fa il bianco della card, non
+    // l'ombra, e al buio un'ombra non si vede: restano appena accennate.
+    static let shadowControl = Color.black.opacity(0.04)
+    static let shadowCard = Color.black.opacity(0.03)
+    static let shadowOpenCard = Color.black.opacity(0.08)
 
     // Animazioni
     static let toggle = Animation.easeInOut(duration: 0.18)
@@ -190,17 +204,51 @@ enum Duet {
     static let themeChange = Animation.easeInOut(duration: 0.4)
 }
 
+// MARK: - Card
+
+/// Il contenitore di tutte le schede: superficie raggruppata, raggio continuo.
+struct MeteoCard<Content: View>: View {
+    var padding: CGFloat = 16
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        content()
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Duet.rPanel, style: .continuous)
+                    .fill(Duet.surface)
+            )
+    }
+}
+
+/// L'intestazione piccola in maiuscolo di una card («PROSSIME ORE»).
+struct CardCaption: View {
+    let text: String
+    var symbol: String? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .imageScale(.small)
+            }
+            Text(text.uppercased())
+                .tracking(0.3)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 // MARK: - Tipografia
 
 extension Font {
-    /// Il display del ridisegno.
-    ///
-    /// L'handoff indica Instrument Serif; qui si usa **New York**, il serif di
-    /// sistema, come il documento stesso autorizza. Imbarcare un font per
-    /// quattro numeri costerebbe un download e un caso di fallback in più,
-    /// e New York è disegnato per queste dimensioni.
+    /// Il titolo delle schermate secondarie. Era il serif New York del
+    /// ridisegno; il revamp torna a SF Pro, come il resto del sistema.
     static func duetDisplay(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .regular, design: .serif)
+        .system(size: size, weight: .bold)
     }
 
     /// La UI: SF Pro, con i pesi dell'handoff.
@@ -245,5 +293,33 @@ enum WeatherSymbol {
         case "partly-cloudy", "partly cloudy": return "cloud.sun.fill"
         default: return "cloud.sun.fill"
         }
+    }
+
+    /// La variante notturna, per le ore fra il tramonto e l'alba: un sole
+    /// alle 23 è il dettaglio che fa sembrare sbagliata un'intera striscia.
+    static func name(for code: String?, isNight: Bool) -> String {
+        let base = name(for: code)
+        guard isNight else { return base }
+        switch base {
+        case "sun.max.fill": return "moon.stars.fill"
+        case "cloud.sun.fill": return "cloud.moon.fill"
+        default: return base
+        }
+    }
+}
+
+/// Un glifo meteo multicolore: sole giallo, gocce azzurre, nuvola bianca o
+/// grigia secondo l'aspetto. È lo stile di sistema, e su fondo neutro fa da
+/// solo il lavoro che prima faceva la tinta della pagina.
+struct WeatherGlyph: View {
+    let symbol: String
+    var size: CGFloat = 24
+
+    var body: some View {
+        Image(systemName: symbol)
+            .symbolRenderingMode(.multicolor)
+            .font(.system(size: size))
+            .frame(width: size * 1.3, height: size * 1.15)
+            .accessibilityHidden(true)
     }
 }
