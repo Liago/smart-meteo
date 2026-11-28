@@ -65,7 +65,7 @@ struct TodayHero: View {
                 )
             }
 
-            Text(current.conditionText)
+            Text(HeroText.conditionText(current, condition: condition))
                 .font(.title2.weight(.semibold))
 
             let riepilogo = HeroText.summary(current: current, today: today)

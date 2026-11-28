@@ -215,7 +215,7 @@ cd frontend-web && npm run test:watch
 cd frontend-web && npm run lint
 
 # Versione (sorgente di verità: version.json in radice)
-npm run version:show           # 1.1.0 (build 2)
+npm run version:show           # 1.2.0 (build 3)
 npm run version:bump -- minor  # major|minor|patch; incrementa anche la build
 npm run version:build          # solo build +1 (stesso rilascio, nuovo archivio)
 npm run version:sync           # riscrive i file derivati
@@ -390,6 +390,8 @@ WeatherCondition   // 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | '
 ```
 
 ## Recent Implementations
+
+- **Icona dell'app e rilascio 1.2.0 (build 3)** (2026-11-28): la nuova icona sono tre dischi caldi sovrapposti, come più fonti che convergono nel nucleo di un sole, con una corona di raggi su cielo blu. Evita di proposito il sole dietro la nuvola su blu sfumato, che è l'icona di Meteo di Apple. È nel formato a dimensione unica (1024 px, varianti chiara, scura e tinta in `AppIcon.appiconset`), e `frontend-ios/AppIcon/render.js` la rigenera da SVG con Playwright: si cambia lì, non nelle PNG. Le PNG sono RGB senza alfa, perché App Store Connect rifiuta un'icona trasparente.
 
 - **Revamp nativo della UI iOS** (2026-11-28): dal canvas di design approvato «Smart Meteo iOS — Revamp». La dashboard a sezioni collassabili con la barra laterale diventa una `TabView` di sistema con quattro tab (Oggi, Settimana, Per te, Località), con la barra in vetro di iOS 26 che si rimpicciolisce scorrendo. Fondo e superfici passano ai colori semantici, quindi la modalità scura funziona e l'app non forza più il chiaro: c'è la voce «Aspetto». La condizione meteo resta nei glifi multicolori e nell'accento. Sono stati rimossi `DashboardView`, `DashboardHeroView` (i suoi testi vivono ora in `TodayText.swift`), `CollapsibleSection`, `ForYouSectionView` (le preferenze sono in `ForYouPrefs.swift`), `SidebarView`, `GeneralSettingsView` e `FavoritesView`, e anche `SearchView`, di cui resta il view model. `ForYouRelevance` porta su iOS l'ordinamento per rilevanza del web. Corretto un difetto latente: «Posizione attuale» avrebbe ricaricato la città cercata, perché `currentLocation` è la località visualizzata e non il GPS, quindi è nato `AppState.useDeviceLocation()`. **Niente è stato compilato qui**: l'host dei toolchain Swift è bloccato dalla rete, e la conferma è la prossima build in Xcode.
 
