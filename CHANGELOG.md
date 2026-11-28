@@ -13,8 +13,48 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Cambiato
+
+- **iOS, revamp completo della UI sul linguaggio nativo.** Dal design approvato
+  nel canvas «Smart Meteo iOS — Revamp».
+  - **Navigazione:** la dashboard unica, con quattro sezioni collassabili e la
+    barra laterale, diventa una `TabView` di sistema con quattro tab: Oggi,
+    Settimana, Per te, Località. Su iOS 26 la barra è il vetro di sistema e si
+    rimpicciolisce scorrendo.
+  - **Colori:** fondo e superfici passano ai colori semantici di sistema, quindi
+    chiaro e scuro arrivano senza altro lavoro. L'app non forza più la modalità
+    chiara: nelle Impostazioni c'è la nuova voce «Aspetto» (Automatico, Chiaro,
+    Scuro). La condizione meteo non tinge più l'intera pagina: vive nei glifi
+    multicolori e nell'accento (tab bar, link, grafici).
+  - **Tipografia:** SF Pro con gli stili di testo di sistema, quindi Dynamic
+    Type sulle schermate nuove. Il serif New York esce.
+  - **Oggi:** la condizione senza card in cima, poi le allerte, il nowcast al
+    minuto (solo quando c'è pioggia in vista), la striscia delle prossime ore
+    con alba e tramonto, sei tessere (vento, umidità, UV, aria, pressione,
+    tramonto) e la concordanza delle fonti. Il nome della località è un menu
+    del titolo: salva, imposta come casa, cambia località.
+  - **Settimana:** oggi è la prima riga. Un giorno si apre sulle sue fasce
+    orarie, i millimetri e le raffiche. Le barre usano **la scala della
+    settimana** invece di −5…40 °C: a novembre la scala fissa schiacciava sette
+    giorni in un quarto della barra.
+  - **Per te:** le schede in colonna, **ordinate per rilevanza** con gli stessi
+    punteggi del web (`ForYouRelevance`, porting di `lib/dashboard.ts`).
+    L'ordine scelto dall'utente resta come spareggio. Le schede accese ma senza
+    niente da dire sono nominate in fondo.
+  - **Località:** posizione attuale, preferiti (casa in cima, scorrimento per
+    togliere o impostare casa) e ricerca nel campo nativo. Sostituisce il
+    foglio di ricerca e la schermata dei preferiti.
+  - **Impostazioni:** un elenco raggruppato solo, dall'ingranaggio di «Oggi»:
+    account, unità, schede, avvisi personali, fonti, aspetto, notifiche,
+    versione.
+  - **Allerte e accesso:** restyling sullo stesso linguaggio.
+  - **Varianti della testata:** «Foglio» e «Tessere» escono, la hero è una sola.
+
 ### Corretto
 
+- **iOS: «Posizione attuale» dopo una ricerca.** `currentLocation` è la
+  località visualizzata, non il GPS: il nuovo `AppState.useDeviceLocation()`
+  torna alla posizione vera del dispositivo.
 - **iOS, dettaglio orario: le barre uscivano dal grafico** sulla metrica
   «Percepita». `BarMark(x:y:)` ancora la colonna a **zero**, non al fondo
   dell'asse, e Swift Charts non ritaglia i segni all'area del grafico: la

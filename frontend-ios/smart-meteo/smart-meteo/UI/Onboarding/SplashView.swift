@@ -7,15 +7,16 @@ struct SplashView: View {
     @State private var opacity = 0.5
     @State private var iconRotation = 0.0
     
-    private let accentColor = Color(red: 236/255, green: 104/255, blue: 90/255)
+    private let accentColor = Color(uiColor: .systemOrange)
     
     var body: some View {
         if isActive {
             ContentView()
         } else {
             ZStack {
-                // Light background
-                Color(red: 252/255, green: 249/255, blue: 246/255).ignoresSafeArea()
+                // Lo sfondo di sistema: la splash segue chiaro e scuro come il
+                // resto dell'app, invece di accendere un bianco crema al buio.
+                Color(uiColor: .systemBackground).ignoresSafeArea()
                 
                 VStack(spacing: 16) {
                     // Sun icon with subtle glow
@@ -37,12 +38,12 @@ struct SplashView: View {
                     
                     VStack(spacing: 6) {
                         Text("Smart Meteo")
-                            .font(.system(size: 28, weight: .bold, design: .serif))
-                            .foregroundColor(.black)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.primary)
                         
                         Text("by Liago")
                             .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.gray)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .scaleEffect(size)

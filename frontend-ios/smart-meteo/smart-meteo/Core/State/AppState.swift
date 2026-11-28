@@ -120,6 +120,26 @@ class AppState: ObservableObject {
         #endif
     }
     
+    /// Torna alla posizione del dispositivo dopo aver guardato un'altra città.
+    ///
+    /// `currentLocation` non basta: è la località *visualizzata*, quindi dopo
+    /// una ricerca è la città cercata. La posizione GPS vera sta nel
+    /// `LocationManager`; se non è ancora arrivata si aspetta la prima.
+    func useDeviceLocation() {
+        if let gps = locationManager.location {
+            fetchWeather(for: gps)
+            return
+        }
+        locationManager.$location
+            .compactMap { $0 }
+            .first()
+            .sink { [weak self] location in
+                self?.fetchWeather(for: location)
+            }
+            .store(in: &cancellables)
+        requestLocation()
+    }
+
     func fetchWeather(for location: CLLocation, name: String? = nil) {
         self.currentLocation = location
         self.weatherState = .loading

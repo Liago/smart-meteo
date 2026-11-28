@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// «Personalizza sezioni»: quali schede compaiono in «Per te» e in che ordine.
+/// «Personalizza»: quali schede compaiono in «Per te», e chi vince a parità.
 ///
 /// È la schermata che rende difendibile l'intero ridisegno. Le schede sono
 /// spente per scelta di chi usa l'app, non nascoste da noi: senza un posto dove
@@ -15,7 +15,6 @@ struct ForYouSettingsView: View {
 
     @AppStorage(ForYouPrefs.enabledKey) private var enabledRaw: String = ForYouPrefs.defaultEnabledRaw
     @AppStorage(ForYouPrefs.orderKey) private var orderRaw: String = ForYouPrefs.defaultOrderRaw
-    @AppStorage(DashboardPrefs.heroVariantKey) private var heroVariantRaw: String = HeroVariant.sheet.rawValue
 
     private var order: [ForYouKey] { ForYouPrefs.order(orderRaw) }
     private var enabled: Set<ForYouKey> { Set(ForYouPrefs.keys(enabledRaw)) }
@@ -31,21 +30,9 @@ struct ForYouSettingsView: View {
                 } header: {
                     Text("Sezione «Per te»")
                 } footer: {
-                    Text("Una scheda compare solo se è accesa **e** se c'è qualcosa da dire: il mare resta nascosto nell'entroterra, la neve d'estate, i pollini fuori dall'Europa.")
+                    Text("Una scheda compare solo se è accesa **e** se c'è qualcosa da dire: il mare resta nascosto nell'entroterra, la neve d'estate, i pollini fuori dall'Europa. Le schede si ordinano da sole per quanto contano oggi; quest'ordine decide fra due schede che contano uguale.")
                 }
 
-                Section {
-                    Picker("Stile della testata", selection: $heroVariantRaw) {
-                        ForEach(HeroVariant.allCases) { variant in
-                            Text(variant.label).tag(variant.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                } header: {
-                    Text("Aspetto")
-                } footer: {
-                    Text("«Foglio» dà alla temperatura tutto lo spazio. «Tessere» ne cede un po' per mostrare vento, UV, nowcast e tramonto senza aprire nulla.")
-                }
             }
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Personalizza")
@@ -60,22 +47,18 @@ struct ForYouSettingsView: View {
 
     private func row(_ key: ForYouKey) -> some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(key.fill)
+            Image(systemName: key.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(key.tagColor)
                 .frame(width: 30, height: 30)
-                .overlay(
-                    Circle()
-                        .fill(key.tagColor)
-                        .frame(width: 8, height: 8)
-                )
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(key.fill))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(key.tag)
-                    .font(.duetUI(13.5, .bold))
-                    .foregroundColor(Duet.ink)
+                    .font(.body)
                 Text(key.blurb)
-                    .font(.duetUI(11))
-                    .foregroundColor(Duet.ink.opacity(0.5))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 4)
@@ -110,24 +93,4 @@ struct ForYouSettingsView: View {
         enabledRaw = ForYouPrefs.raw(nuovo.filter { enabled.contains($0) })
         HapticManager.light()
     }
-}
-
-// MARK: - Variante della testata
-
-enum HeroVariant: String, CaseIterable, Identifiable {
-    case sheet
-    case bento
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .sheet: return "Foglio"
-        case .bento: return "Tessere"
-        }
-    }
-}
-
-enum DashboardPrefs {
-    static let heroVariantKey = "smart-meteo-hero-variant"
 }

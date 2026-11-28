@@ -126,7 +126,7 @@ smart-meteo/
 │       └── smart-meteo/
 │           ├── App/
 │           │   ├── SmartMeteoApp.swift     # App entry point
-│           │   └── ContentView.swift       # Root view
+│           │   └── ContentView.swift       # Root TabView (Oggi/Settimana/Per te/Località) + RootTab
 │           ├── Models/
 │           │   ├── Forecast.swift          # Decodable forecast models
 │           │   └── WeatherSource.swift     # Source models
@@ -140,54 +140,35 @@ smart-meteo/
 │           │   ├── Location/LocationManager.swift  # Device GPS
 │           │   ├── Network/APIService.swift        # HTTP client
 │           │   ├── Networking/SupabaseClient.swift  # Supabase integration
-│           │   └── State/AppState.swift    # Global state management
+│           │   └── State/AppState.swift    # Global state (selectedTab, useDeviceLocation)
 │           └── UI/
 │               ├── DesignSystem/
 │               │   ├── AppColors.swift          # Color(hex:) + legacy gradients
-│               │   ├── WeatherTheme.swift       # Condition themes, Duet tokens, WeatherSymbol
+│               │   ├── WeatherTheme.swift       # Semantic tokens (Duet), condition accent, MeteoCard, WeatherGlyph
 │               │   ├── Units.swift              # °C/°F, km-h/m-s/mph/kn, mm/in + formatting
 │               │   └── SmoothCurve.swift        # Shared Path interpolation
-│               ├── Common/
-│               │   ├── DynamicBackground.swift   # Weather-aware backgrounds
-│               │   ├── GlassContainer.swift      # Glassmorphism container
-│               │   ├── LoadingView.swift
-│               │   ├── ViewState.swift
-│               │   └── WeatherChartView.swift    # Chart rendering
+│               ├── Common/                      # GlassContainer, HapticManager, charts (legacy)
 │               ├── Features/
-│               │   ├── Dashboard/
-│               │   │   ├── DashboardView.swift       # Main dashboard (redesign shell)
-│               │   │   ├── DashboardHeroView.swift   # Header, alert pill, both heroes
-│               │   │   ├── CollapsibleSection.swift  # Section + white sheet + divider
-│               │   │   ├── HourlySparklineView.swift # Scrubbable hourly curve
-│               │   │   ├── DailyRowsView.swift       # 7 rows with shared-scale range bar
-│               │   │   ├── ForYouCard.swift          # Card model + builder from the response
-│               │   │   ├── ForYouSectionView.swift   # "Per te" grid + prefs
-│               │   │   ├── SourcesSectionView.swift  # Consensus badge + source chips
-│               │   │   ├── DashboardViewModel.swift  # Dashboard MVVM VM
-│               │   │   ├── CurrentWeatherView.swift  # Current conditions
-│               │   │   ├── HourlyForecastView.swift  # Hourly graph + timeline
-│               │   │   ├── DailyForecastView.swift   # Daily forecast + WMO icons
-│               │   │   ├── SunWindCard.swift         # Sun arc, wind, pressure
-│               │   │   ├── SourcesIndicatorView.swift # Sources + consensus index
-│               │   │   ├── PollenPanelView.swift     # Pollen species, daily peak
-│               │   │   ├── SnowPanelView.swift       # Snow line, depth, frost
-│               │   │   ├── GardenPanelView.swift     # Irrigation advice, sowing
-│               │   │   ├── SolarPanelView.swift      # PV yield, plant size in @AppStorage
-│               │   │   ├── SkyPanelView.swift        # Sunset quality + stargazing
-│               │   │   ├── SeaPanelView.swift        # Water temperature, waves, sea state
-│               │   │   ├── ActivitiesPanelView.swift # "Buona giornata per…" scores
-│               │   │   └── NextHourPrecipitationView.swift # Minute-by-minute nowcast
+│               │   ├── Today/
+│               │   │   ├── TodayView.swift          # Tab «Oggi»: hero, alerts, nowcast, hours, tiles, sources
+│               │   │   ├── TodayComponents.swift    # Hero, AlertSummaryRow, NowcastCard, HourlyStripCard, MetricTile, SourcesDetailView, hourlyDetailSheet
+│               │   │   └── TodayText.swift          # HeroText + AlertText: wording and pure calculations
+│               │   ├── Week/WeekView.swift          # Tab «Settimana»: rows on the week's scale, expandable day
+│               │   ├── ForYou/
+│               │   │   ├── ForYouView.swift         # Tab «Per te»: cards in one column, by relevance
+│               │   │   └── ForYouPrefs.swift        # Enabled/order prefs + ForYouRelevance (port of web lib/dashboard.ts)
+│               │   ├── Locations/LocationsView.swift # Tab «Località»: GPS, favourites, native search
+│               │   ├── Search/SearchViewModel.swift  # MKLocalSearchCompleter view model
+│               │   ├── HourlyDetail/HourlyDetailView.swift # Hourly metric sheet
+│               │   ├── Dashboard/                   # Card builder (ForYouCard), alerts sheet, DailyRowsView
+│               │   │                                #  and the legacy panels kept for their static helpers
 │               │   ├── Login/LoginView.swift
-│               │   ├── Search/SearchView.swift
 │               │   └── Settings/
-│               │       ├── SettingsKit.swift        # Shared page/card/row building blocks
-│               │       ├── SettingsView.swift
-│               │       ├── GeneralSettingsView.swift # Real unit pickers
+│               │       ├── SettingsView.swift        # Single grouped list + AppAppearance
+│               │       ├── SettingsKit.swift         # Shared page/card/row building blocks
 │               │       ├── SourcesView.swift         # Toggle weather sources
-│               │       ├── FavoritesView.swift       # Saved locations
 │               │       ├── AlertRulesView.swift      # Personal threshold rules
-│               │       ├── ForYouSettingsView.swift  # Toggle + reorder the "Per te" cards
-│               │       └── SidebarView.swift
+│               │       └── ForYouSettingsView.swift  # Toggle + tie-break order of the "Per te" cards
 │               └── Onboarding/SplashView.swift
 │
 ├── netlify/
@@ -354,7 +335,8 @@ cd frontend-web && npm run build
 - **Units are the user's choice, but thresholds are not** (`UI/DesignSystem/Units.swift`): the °C/°F, wind-speed and precipitation pickers used to be bound to `.constant(...)` — they moved and changed nothing, so they were replaced by three rows that merely *declared* the units. They are now real: `UnitPrefs` persists the choice in `UserDefaults` (like the PV plant size, and for the same reason — in the request it would fragment the forecast cache per user) and every place that writes a number goes through `Units`. The rule that holds it together is **classify on the canonical, display on the converted**: `WindScale`'s Beaufort bands stay in km/h, `PrecipIntensity`'s stay in mm/h, `tempColor` stays in °C, and `DailyRowsView`'s −5…34 °C bar scale stays in Celsius because it is geometry, not a label — otherwise 0.3 in of rain (a downpour) would be coloured like 0.3 mm (a drizzle), and 20 kn would read as «breeze». Chart axes convert both ways: `valueOf` returns the display unit and `colorOf` converts back. A temperature **difference** does not carry the +32 offset, which is why `convertDelta` exists. Two deliberate exceptions: **personal alert rules** keep the unit the user typed, because the threshold lives on the server and the poller compares it as-is — following the picker would silently reread a 50 km/h rule as 50 kn — and there the unit is written next to every number; and the hourly axis steps at 5° in Celsius, 10° in Fahrenheit, or the axis fills with lines. The static formatters read `UnitPrefs.shared` without being able to observe it, so every view that writes a number declares `@ObservedObject private var units = UnitPrefs.shared`
 - **A bar is drawn from the axis floor, not from zero** (`HourlyDetailView` + `MetricSection.barBounds`): Swift Charts' `BarMark(x:y:)` anchors the column at **zero** and does not clip marks to the plot area, so the one bar metric whose domain does not start at zero — «Percepita», because a day between 18 and 24 °C on an axis starting at 0 would be a row of near-identical bars — had its columns starting ~200 points below the chart and painting **over** the summary tiles and the closing note. The domain was never the defect: assuming the axis floor was zero was. The web never had it because its hand-written SVG draws from an explicit `baselineY`, which *is* the domain floor. Values are clamped into the domain as the web clamps them (a source reporting 105% humidity shortens the bar to the edge instead of leaving the box) while the **colour still comes from the true value**, since classification is not geometry; and the plot area is clipped as a safety net, so a future mark out of domain stays inside the chart where it is visible rather than on top of the text. Related, same family: the zero-based domains' guaranteed floor is now evaluated **at draw time** — the sections are `static let`, initialised once per process, so a floor computed inside them froze in whatever unit was in effect at first access while the band labels converted on every call, and switching to knots gave an axis 50 **knots** tall with the bars squashed at the bottom
 - **The four settings screens share one set of building blocks** (`UI/Features/Settings/SettingsKit.swift`): `SettingsPage`, `SettingsCard`, `SettingsRow`/`SettingsRowContent`, `SettingsInfoRow`, `SettingsSeparator`, `SettingsEmptyState`. They were private methods of `GeneralSettingsView` while the sidebar, the sources list and the favourites each had their own look — system lists, white cards at three different radii, SF Pro next to the redesign's serif. The system navigation bar was already shared, so only the content needed moving. Two things changed rather than being restyled: the favourites' swipe-to-delete went with the `List`, so removal lives in a context menu and now calls `AppState.removeFavorite(at:)` — the old swipe only dropped the row from the array, so the location came back at the next login because Supabase still had it; and the sidebar's hardcoded version strings now read the bundle, like the settings screen's. **Login joined them** (2026-09-15): it was the last screen on the old language — midnight-blue gradient, dark glass fields, a system-blue button — and the only screen in the app written **in English**, which is a defect rather than a style. Beyond the restyle: the button was doing nothing on an empty field (the `guard` returned in silence, which reads as a network fault), so it is now disabled; the email is trimmed, because a trailing space pasted from a password manager makes Supabase answer «invalid credentials» while the password is correct — the most misleading error there is; that message and «email not confirmed» are translated, everything else is shown verbatim rather than flattened into a generic «something went wrong»; and the sidebar's «Accedi o registrati» lost its second half, because `AuthService` has `signIn` and `signOut` and no `signUp`
-- **The iOS dashboard is themed by the weather, and everything optional is opt-in** (`ios Redisign/README.md`): page, hero, ink and accent come from `WeatherTheme.of(condition)`, so a rainy day does not wear the same cream as a sunny one — colour is the first information to arrive, before the number. Below one hero sit four collapsible sections (Ora per ora, Prossimi giorni, Per te, Fonti dati) in a single white sheet. The seven contextual panels became **cards inside "Per te" that the user switches on**, persisted in `UserDefaults` like the PV plant size and for the same reason. The rule is still double: a card shows only if the user wants it **and** the backend sent the block, so the sea still disappears inland and the snow in summer. Card text reuses the original panels' static helpers rather than restating it — two screens describing the same datum in two wordings are worse than one screen. Two hero variants ship (`HeroVariant`, switchable in settings) because the handoff offered both and they differ only in the hero: "Foglio" gives the temperature the whole stage, "Tessere" trades some of it for wind, UV, nowcast and sunset at a glance
+- **The iOS app is native: semantic colours, a system TabView, the weather only in the accent** (revamp 2026-11, from the «Smart Meteo iOS — Revamp» canvas): the September redesign tinted the *whole page* per condition and forced light mode, because its pastels had no readable dark version. The revamp inverts that — page and surfaces are the grouped system colours (`Duet.page`/`surface`/`surfaceInset`), so dark mode comes free, and the condition lives only in the multicolour glyphs and `SkyCondition.accent` (tab bar tint, links, charts). The token names `Duet` and `WeatherTheme` were **kept on purpose**: the secondary screens (hourly detail, sources, alert rules, card settings) already read them, so redefining the values moved them onto the new language, dark included, without rewriting them. Light accent values are darkened below the system colours because they double as text (`systemBlue` on white is 4.0:1). Four tabs — Oggi, Settimana, Per te, Località — replace the collapsible sections and the sidebar; `AppState.selectedTab` drives them, so choosing a place in Località jumps back to Oggi. Settings is one grouped list behind the gear, with a new «Aspetto» picker (`AppAppearance`, default follows iOS). Three behaviour changes were approved with the design: **the week's bars use the week's own scale**, not −5…40 °C (in November the fixed scale squeezed seven days into a quarter of the bar, and comparing days is the only question that screen answers); **today is the first row of Settimana** (it has its own tab now, not a hero above it); and **Per te is ranked by `ForYouRelevance`**, the same scores as the web, with the user's order only as tie-break. The two hero variants are gone. Card visibility rules are unchanged: a card shows only if enabled **and** the backend sent the block, and the enabled-but-silent ones are named at the bottom
+- ~~**The iOS dashboard is themed by the weather, and everything optional is opt-in**~~ (superseded by the native revamp above; the opt-in card rule still holds) (`ios Redisign/README.md`): page, hero, ink and accent come from `WeatherTheme.of(condition)`, so a rainy day does not wear the same cream as a sunny one — colour is the first information to arrive, before the number. Below one hero sit four collapsible sections (Ora per ora, Prossimi giorni, Per te, Fonti dati) in a single white sheet. The seven contextual panels became **cards inside "Per te" that the user switches on**, persisted in `UserDefaults` like the PV plant size and for the same reason. The rule is still double: a card shows only if the user wants it **and** the backend sent the block, so the sea still disappears inland and the snow in summer. Card text reuses the original panels' static helpers rather than restating it — two screens describing the same datum in two wordings are worse than one screen. Two hero variants ship (`HeroVariant`, switchable in settings) because the handoff offered both and they differ only in the hero: "Foglio" gives the temperature the whole stage, "Tessere" trades some of it for wind, UV, nowcast and sunset at a glance
 - **The web dashboard is a short at-a-glance block plus four sections, not thirteen stacked cards**: the page used to be one column five screens tall in which the current weather, eight niche insight panels, the hourly curve, the seven days and the sources all carried the same visual weight — so the two things an app like this is opened for, the next hours and the next days, sat *below* the pollen and the photovoltaic yield, with no way to jump between them. Now urgent alerts, current conditions and the minute-by-minute nowcast stay above and outside the sections (if it rains in twelve minutes, knowing it must not cost a click); since the 2026-10 revamp sun/wind and the moon open the «Oggi» section, and everything else lives behind a segmented control: Oggi, Settimana, Per te, Fonti. The open section is **in the URL hash**, so it survives a reload and is shareable, and `useDashboardTab` reads it through `useSyncExternalStore` rather than mirroring it into state — one source of truth means back/forward work, there is no hydration mismatch on the server render, and a section that disappears when the location changes (the sea inland) falls back on its own instead of needing an effect
 - **A tab that opens an empty section is worse than a missing tab**: the first is only discovered by clicking it. `availableTabs` derives the sections from the response using the *same* visibility conditions the panels apply to themselves, and the count on each tab comes from the same list the grid renders — if the two definitions drifted apart the badge would promise five cards and the grid would show four
 - **The "Per te" cards are ordered by how much they matter today, not by a fixed order in the JSX** (`frontend-web/lib/dashboard.ts`): a fixed order is wrong by construction — it put the sea above a hard frost in January and the pollen below the photovoltaic panel in July — and the defect is invisible on screen, because a plausible card is still plausible in the wrong place. Each card scores 0-100 for *urgency to the reader*, not for how good the day is: a severe frost tonight (98) beats any sunset, unbreathable air (95) beats a rough sea, and the photovoltaic card is pinned low (22) because it answers a planning question for whoever owns a plant, not a "should I change my plans" one. Two deliberate asymmetries: the sea scores **higher when it worsens** than when it stays rough all day, because the calm morning that turns rough at five is exactly the case people get wrong; and the lifestyle indices count at both extremes — a great day is news and so is a day where nothing works, while a mediocre one can sit lower. Ties break on a fixed list rather than on whatever `sort` does with equal keys, or the grid would reshuffle between renders
@@ -364,7 +346,7 @@ cd frontend-web && npm run build
 - **Supabase RLS** is enabled on all database tables for row-level security
 - **SWR** is used for client-side data fetching with 5-minute refresh intervals
 - **Location management** uses localStorage for guests with automatic Supabase sync on login
-- **iOS app** uses MVVM with `DashboardViewModel`, a design system in `UI/DesignSystem/` (AppColors), and glassmorphism UI containers
+- **iOS app** is a system `TabView` of four `NavigationStack`s reading `AppState` directly, with the design tokens in `UI/DesignSystem/WeatherTheme.swift` (semantic colours, light and dark)
 - **WMO weather codes** are mapped to Italian labels and icons in both web (`weather-utils.ts`) and iOS (`DailyForecastView.swift`)
 - **Dynamic backgrounds** animate weather conditions (rain particles, snow, storm effects) on both web and iOS
 
@@ -408,6 +390,8 @@ WeatherCondition   // 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | '
 ```
 
 ## Recent Implementations
+
+- **Revamp nativo della UI iOS** (2026-11-28): dal canvas di design approvato «Smart Meteo iOS — Revamp». La dashboard a sezioni collassabili con la barra laterale diventa una `TabView` di sistema con quattro tab (Oggi, Settimana, Per te, Località), con la barra in vetro di iOS 26 che si rimpicciolisce scorrendo. Fondo e superfici passano ai colori semantici, quindi la modalità scura funziona e l'app non forza più il chiaro: c'è la voce «Aspetto». La condizione meteo resta nei glifi multicolori e nell'accento. Sono stati rimossi `DashboardView`, `DashboardHeroView` (i suoi testi vivono ora in `TodayText.swift`), `CollapsibleSection`, `ForYouSectionView` (le preferenze sono in `ForYouPrefs.swift`), `SidebarView`, `GeneralSettingsView` e `FavoritesView`, e anche `SearchView`, di cui resta il view model. `ForYouRelevance` porta su iOS l'ordinamento per rilevanza del web. Corretto un difetto latente: «Posizione attuale» avrebbe ricaricato la città cercata, perché `currentLocation` è la località visualizzata e non il GPS, quindi è nato `AppState.useDeviceLocation()`. **Niente è stato compilato qui**: l'host dei toolchain Swift è bloccato dalla rete, e la conferma è la prossima build in Xcode.
 
 - **Revamp UI web, tema «Notte»** (2026-10-07): la dashboard segue un design di riferimento scuro e blu notte, e non segue più `prefers-color-scheme` — un tema solo, ridefinito sugli stessi token `--color-duet-*`, quindi login e gestione fonti cambiano insieme senza toccarli. Tre gradini di superficie (`bg`, `surface` per le schede, `surface-2` per i riquadri interni, classe `.tile`), perché sul blu notte un'ombra non si vede e la gerarchia la fanno bordo e colore. Struttura: intestazione su due righe (azioni, poi ricerca a tutta larghezza); un unico blocco con posizione e temperatura a sinistra e sei tessere a destra, ognuna con due quadratini — fronte colorato e retro a tratto, che rendono scopribile il gesto di girarla; «Oggi» si apre con Sole & Vento (arco sfumato, barometro a tacche 980-1040 hPa) accanto a una nuova `MoonCard` che **disegna la fase** dall'illuminazione; «La giornata» e «Domani» sono due schede, e la prima **non mostra più le fasce trascorse** (alle dieci di sera «Mattina: sereno» è cronaca). L'andamento orario ha colonne che riempiono la scheda, icone sopra e probabilità sotto; la temperatura del punto è nel `title` e nell'`aria-label`, come da design. **Una deviazione deliberata**: le allerte vanno dietro il badge dell'intestazione (che ora le apre e chiude) tranne severe ed estreme, che restano sempre visibili — un'allerta arancione non deve costare un clic. Il piè di pagina scrive `Smart Meteo v1.1.0`; la build resta nel `title`. Le classi colore di UV e AQI sono passate da `-600` a `-400`, leggibili sul fondo scuro.
 
