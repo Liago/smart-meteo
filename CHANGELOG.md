@@ -13,8 +13,20 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+## [1.2.0] — 2026-11-28 (build 3)
+
 ### Cambiato
 
+- **iOS, nuova icona dell'app.** Tre dischi caldi sovrapposti, come più fonti
+  che convergono, che dove si incontrano si fondono nel nucleo di un sole, con
+  una corona di raggi su un cielo blu. Sostituisce il sole corallo su fondo
+  crema del ridisegno di settembre, che il revamp aveva tolto dal resto
+  dell'app. Il formato è quello a dimensione unica, con le varianti scura e
+  tinta per le schermate Home di iOS 18+. Il sorgente e lo script di
+  generazione sono in `frontend-ios/AppIcon/`.
+- **Dipendenze:** aggiornati i lockfile di radice, backend e web (29 PR di
+  Dependabot), fra cui Next 16.1.6 → 16.4.6, axios 1.13 → 1.20 e
+  fast-xml-parser 5.5 → 5.12.
 - **iOS, revamp completo della UI sul linguaggio nativo.** Dal design approvato
   nel canvas «Smart Meteo iOS — Revamp».
   - **Navigazione:** la dashboard unica, con quattro sezioni collassabili e la
@@ -52,6 +64,9 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ### Corretto
 
+- **iOS: la build falliva con «Type 'HeroText' has no member 'wind'».**
+  Spostando gli helper della testata era stata tolta la funzione usata dal
+  dettaglio orario.
 - **iOS: «Posizione attuale» dopo una ricerca.** `currentLocation` è la
   località visualizzata, non il GPS: il nuovo `AppState.useDeviceLocation()`
   torna alla posizione vera del dispositivo.
@@ -137,5 +152,6 @@ Il lavoro accumulato sotto `1.0 (1)`, in ordine cronologico inverso:
 Versione iniziale, mai incrementata: previsione aggregata da nove fonti,
 dashboard web, app iOS nativa e allerte meteo.
 
-[Non rilasciato]: https://github.com/Liago/smart-meteo/compare/v1.1.0...HEAD
+[Non rilasciato]: https://github.com/Liago/smart-meteo/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Liago/smart-meteo/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Liago/smart-meteo/releases/tag/v1.1.0
