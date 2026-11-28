@@ -135,6 +135,12 @@ enum HeroText {
 
     // MARK: Tessere
 
+    /// La velocità del vento con l'unità scelta. La usa anche il dettaglio
+    /// orario, nella tessera «Vento».
+    static func wind(_ msValue: Double?) -> String {
+        Units.windSpeed(fromMs: msValue)
+    }
+
     static func windNote(_ current: ForecastCurrent) -> String {
         var parti: [String] = []
         if let gust = current.windGust {
