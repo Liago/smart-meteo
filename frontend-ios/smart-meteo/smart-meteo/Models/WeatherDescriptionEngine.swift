@@ -495,20 +495,17 @@ struct WeatherDescriptionEngine {
             let hint: String?
         }
 
-        let checks: [PollutantCheck] = [
-            PollutantCheck(name: "PM2.5", value: airQuality.pm25, elevatedThreshold: 15, highThreshold: 35,
-                          hint: "Particolato fine elevato, possibile causa traffico o riscaldamento."),
-            PollutantCheck(name: "PM10", value: airQuality.pm10, elevatedThreshold: 45, highThreshold: 75,
-                          hint: "Particolato grossolano elevato, possibile causa polveri o cantieri."),
-            PollutantCheck(name: "NO₂", value: airQuality.no2, elevatedThreshold: 25, highThreshold: 50,
-                          hint: "Biossido di azoto elevato, probabilmente da traffico urbano."),
-            PollutantCheck(name: "O₃", value: airQuality.o3, elevatedThreshold: 100, highThreshold: 160,
-                          hint: "Ozono elevato, tipico delle giornate calde e soleggiate."),
-            PollutantCheck(name: "CO", value: airQuality.co, elevatedThreshold: 4000, highThreshold: 10000,
-                          hint: nil),
-            PollutantCheck(name: "SO₂", value: airQuality.so2, elevatedThreshold: 40, highThreshold: 125,
-                          hint: nil),
-        ]
+        // Le soglie vengono dal registro condiviso con il foglio della qualità
+        // dell'aria: una tabella sola, o le due schermate divergono.
+        let checks: [PollutantCheck] = AirPollutant.allCases.map { pollutant in
+            PollutantCheck(
+                name: pollutant.label,
+                value: pollutant.value(in: airQuality),
+                elevatedThreshold: pollutant.elevated,
+                highThreshold: pollutant.high,
+                hint: pollutant.hint
+            )
+        }
 
         var elevated: [(String, Bool, String?)] = [] // (nome, isHigh, hint)
 

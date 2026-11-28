@@ -22,7 +22,10 @@ struct TodayView: View {
     @EnvironmentObject var appState: AppState
 
     @State private var isAlertsPresented = false
+    @State private var isAirPresented = false
     @State private var detail: HourlyDetailTarget?
+    /// L'ora toccata sulla curva delle prossime ore.
+    @State private var scrubIndex = 0
 
     private var forecast: ForecastResponse? {
         if case .success(let forecast) = appState.weatherState { return forecast }
@@ -84,9 +87,19 @@ struct TodayView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $isAirPresented) {
+            if let current = forecast?.current {
+                AirQualityDetailView(current: current)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+        }
         .hourlyDetailSheet($detail, forecast: forecast, theme: theme)
+        // Cambiando località il dito resta dov'era ma le ore no: senza questo
+        // la curva si aprirebbe su un'ora della località precedente.
         .onChange(of: appState.currentLocationName) { _, _ in
             detail = nil
+            scrubIndex = 0
         }
     }
 
@@ -154,15 +167,25 @@ struct TodayView: View {
             NowcastCard(nextHour: nextHour, headline: headline)
         }
 
-        let items = HeroText.stripItems(forecast)
-        if items.count > 1 {
-            HourlyStripCard(items: items) {
+        let hours = HeroText.upcomingHours(forecast)
+        if hours.count > 1 {
+            HourlyCurveCard(
+                hours: hours,
+                accent: theme.accent,
+                sunrise: HeroText.hour(forecast.astronomy?.sunrise),
+                sunset: HeroText.hour(forecast.astronomy?.sunset),
+                scrubIndex: $scrubIndex
+            ) {
                 HapticManager.light()
                 open(.temperature, forecast)
             }
         }
 
         tiles(forecast, today: today)
+
+        if let astronomy = forecast.astronomy {
+            SunMoonCard(astronomy: astronomy)
+        }
 
         NavigationLink {
             SourcesDetailView(sources: forecast.sourcesUsed, confidence: forecast.confidence)
@@ -231,7 +254,8 @@ struct TodayView: View {
                     symbol: "aqi.medium",
                     value: air.value,
                     unit: air.label,
-                    note: air.note
+                    note: current.airQuality != nil ? "\(air.note) · tocca per gli inquinanti" : air.note,
+                    action: current.airQuality != nil ? { isAirPresented = true } : nil
                 ) {
                     ScaleBar(ratio: air.ratio)
                 }
@@ -247,12 +271,13 @@ struct TodayView: View {
                 )
             }
 
-            if let astronomy = forecast.astronomy, let sunset = HeroText.hour(astronomy.sunset) {
+            if let visibility = current.visibility {
                 MetricTile(
-                    title: "Tramonto",
-                    symbol: "sunset",
-                    value: sunset,
-                    note: HeroText.hour(astronomy.sunrise).map { "Alba alle \($0)" } ?? "Ora locale"
+                    title: "Visibilità",
+                    symbol: "eye",
+                    value: Units.number(visibility, decimals: visibility < 10 ? 1 : 0),
+                    unit: "km",
+                    note: HeroText.visibilityNote(visibility)
                 )
             }
         }

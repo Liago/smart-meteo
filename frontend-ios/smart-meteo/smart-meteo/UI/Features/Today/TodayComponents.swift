@@ -213,10 +213,16 @@ struct NowcastCard: View {
     }
 }
 
-// MARK: - Striscia oraria
+// MARK: - Prossime ore
 
-struct HourlyStripCard: View {
-    let items: [HeroText.StripItem]
+/// La card delle prossime ore: la curva da trascinare, con «Dettaglio» che
+/// apre il foglio orario sulla temperatura.
+struct HourlyCurveCard: View {
+    let hours: [HourlyForecast]
+    let accent: Color
+    var sunrise: String? = nil
+    var sunset: String? = nil
+    @Binding var scrubIndex: Int
     let onOpenDetail: () -> Void
 
     var body: some View {
@@ -234,39 +240,115 @@ struct HourlyStripCard: View {
 
                 Divider().padding(.leading, 16)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
-                        ForEach(items) { item in
-                            column(item)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 14)
+                HourlySparklineView(
+                    hours: hours,
+                    accent: accent,
+                    sunrise: sunrise,
+                    sunset: sunset,
+                    scrubIndex: $scrubIndex
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+                .padding(.bottom, 12)
+            }
+        }
+    }
+}
+
+// MARK: - Sole e luna
+
+/// Alba e tramonto del sole e della luna, in una card a tutta larghezza.
+///
+/// Era una tessera «Tramonto» con l'alba nella nota; con la luna i valori
+/// diventano quattro più la fase, e in mezza larghezza sarebbero stati una
+/// riga di numeri senza etichette. Sole a sinistra, luna a destra: la stessa
+/// domanda — quando sorge, quando tramonta — letta per i due astri.
+struct SunMoonCard: View {
+    let astronomy: AstronomyData
+
+    private struct Row: Identifiable {
+        let id: String
+        let time: String?
+        let symbol: String
+    }
+
+    private var sunrise: String? { HeroText.hour(astronomy.sunrise) }
+    private var sunset: String? { HeroText.hour(astronomy.sunset) }
+    private var moonrise: String? { HeroText.hour(astronomy.moonrise) }
+    private var moonset: String? { HeroText.hour(astronomy.moonset) }
+    private var phase: (label: String, symbol: String)? { HeroText.moonPhase(astronomy.moonPhase) }
+
+    var body: some View {
+        MeteoCard {
+            VStack(alignment: .leading, spacing: 14) {
+                CardCaption(text: "Sole e luna", symbol: "sun.horizon")
+
+                HStack(alignment: .top, spacing: 16) {
+                    column(
+                        title: "Sole",
+                        symbol: "sun.max.fill",
+                        rows: [
+                            Row(id: "Alba", time: sunrise, symbol: "sunrise.fill"),
+                            Row(id: "Tramonto", time: sunset, symbol: "sunset.fill"),
+                        ],
+                        note: HeroText.daylight(sunrise: sunrise, sunset: sunset)
+                    )
+
+                    Divider()
+
+                    column(
+                        title: phase?.label ?? "Luna",
+                        symbol: phase?.symbol ?? "moon.fill",
+                        rows: [
+                            Row(id: "Sorge", time: moonrise, symbol: "moonrise.fill"),
+                            Row(id: "Tramonta", time: moonset, symbol: "moonset.fill"),
+                        ],
+                        note: astronomy.moonIllumination.map { "Illuminata al \($0)%" }
+                    )
                 }
             }
         }
     }
 
-    private func column(_ item: HeroText.StripItem) -> some View {
-        VStack(spacing: 8) {
-            Text(item.label)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
+    private func column(
+        title: String,
+        symbol: String,
+        rows: [Row],
+        note: String?
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text(title).font(.headline)
+            } icon: {
+                WeatherGlyph(symbol: symbol, size: 18)
+            }
 
-            WeatherGlyph(symbol: item.symbol, size: 22)
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    Image(systemName: row.symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                    Text(row.id)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    // Un giorno senza levata di luna esiste: «—» invece di un
+                    // orario inventato o di una riga che sparisce.
+                    Text(row.time ?? "—")
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
 
-            Text(item.value)
-                .font(item.isEvent ? .caption.weight(.medium) : .title3.weight(.semibold))
-                .foregroundStyle(item.isEvent ? Color.secondary : Color.primary)
-                .monospacedDigit()
-                .frame(height: 24)
-
-            Text(item.precipitation ?? " ")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Duet.dataBlue)
+            if let note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .frame(minWidth: 50)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

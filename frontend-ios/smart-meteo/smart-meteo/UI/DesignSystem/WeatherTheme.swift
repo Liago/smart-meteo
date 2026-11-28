@@ -342,6 +342,9 @@ struct WeatherGlyph: View {
         if symbol.hasPrefix("sun.max") { return (sun, sun, sun) }
         if symbol.hasPrefix("sunrise") || symbol.hasPrefix("sunset") { return (sun, cloud, cloud) }
         if symbol == "snowflake" { return (snow, snow, snow) }
+        // Le fasi prima della luna con le stelle: anche il loro nome comincia
+        // per «moon», ma il secondo livello è la parte in ombra, non una stella.
+        if symbol.hasPrefix("moonphase") { return (moon, moon, moon) }
         if symbol.hasPrefix("moon") { return (moon, sun, sun) }
         if symbol.hasPrefix("cloud.sun") { return (cloud, sun, sun) }
         if symbol.hasPrefix("cloud.moon") { return (cloud, moon, moon) }

@@ -1,22 +1,29 @@
 import SwiftUI
 
-/// La sezione «Ora per ora» della dashboard.
+/// La curva delle prossime ore, da trascinare.
 ///
-/// Rispetto al grafico precedente cambia una cosa sola ma decisiva: si
-/// **trascina**. Il numero grande in cima non è la temperatura di adesso, è la
-/// temperatura dell'ora che il dito sta toccando, e cambia mentre scorre. Un
-/// grafico che si può solo guardare costringe a stimare i valori dall'altezza
-/// della curva, che è esattamente ciò che un grafico dovrebbe risparmiare.
+/// Il numero grande in cima non è la temperatura di adesso, è quella dell'ora
+/// che il dito sta toccando, e cambia mentre scorre. Un grafico che si può solo
+/// guardare costringe a stimare i valori dall'altezza della curva, che è
+/// esattamente ciò che un grafico dovrebbe risparmiare.
+///
+/// Nata col ridisegno di settembre, nel revamp ha sostituito per qualche giorno
+/// una striscia di colonne (ora, icona, gradi) ed è tornata su richiesta: la
+/// curva fa vedere la **forma** della giornata — quando scende, di quanto —
+/// che sette colonne di numeri obbligano a ricostruire a mente. Del nuovo
+/// linguaggio prende gli stili di testo, i colori adattivi e il glifo dell'ora
+/// selezionata.
 struct HourlySparklineView: View {
     /// Ridisegna quando cambiano le unità: le funzioni di formattazione
     /// leggono `UnitPrefs.shared` ma non possono osservarlo.
     @ObservedObject private var units = UnitPrefs.shared
     let hours: [HourlyForecast]
-    let theme: WeatherTheme
+    let accent: Color
+    /// Alba e tramonto «HH:mm» di oggi, per il glifo notturno.
+    var sunrise: String? = nil
+    var sunset: String? = nil
     @Binding var scrubIndex: Int
-    let onOpenDetail: () -> Void
 
-    /// Altezza del tracciato, dall'handoff.
     private let chartHeight: CGFloat = 118
 
     private var selected: HourlyForecast? {
@@ -25,34 +32,51 @@ struct HourlySparklineView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             readout
             chart
-            openButton
         }
     }
 
     // MARK: - Lettura
 
     private var readout: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(Self.formatTemp(selected?.temp))
-                .font(.duetUI(30, .heavy))
-                .tracking(-0.9)
-                .foregroundColor(Duet.ink)
-                .monospacedDigit()
+        HStack(alignment: .center, spacing: 10) {
+            if let selected {
+                WeatherGlyph(
+                    symbol: WeatherSymbol.name(
+                        for: selected.conditionCode,
+                        isNight: HeroText.isNight(Self.hourOnly(selected.time), sunrise: sunrise, sunset: sunset)
+                    ),
+                    size: 26
+                )
+            }
 
-            Text(hourLabel(for: scrubIndex))
-                .font(.duetUI(13, .bold))
-                .foregroundColor(theme.accent)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Self.formatTemp(selected?.temp))
+                        .font(.title.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
 
-            Spacer(minLength: 4)
+                    Text(hourLabel(for: scrubIndex))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                }
 
-            Text(detailLine)
-                .font(.duetUI(11.5))
-                .foregroundColor(Duet.ink.opacity(0.5))
-                .lineLimit(1)
+                if !detailLine.isEmpty {
+                    Text(detailLine)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 0)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(hourLabel(for: scrubIndex)): \(Self.formatTemp(selected?.temp)), \(detailLine)")
+        .accessibilityHint("Trascina sul grafico per cambiare ora")
     }
 
     private var detailLine: String {
@@ -86,14 +110,14 @@ struct HourlySparklineView: View {
                     }
                     .fill(
                         LinearGradient(
-                            colors: [theme.accent.opacity(0.22), theme.accent.opacity(0)],
+                            colors: [accent.opacity(0.24), accent.opacity(0)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
 
                     Path.smoothCurve(through: points)
-                        .stroke(theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .stroke(accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
 
                     if points.indices.contains(scrubIndex) {
                         let p = points[scrubIndex]
@@ -104,15 +128,12 @@ struct HourlySparklineView: View {
                             path.move(to: CGPoint(x: p.x, y: 0))
                             path.addLine(to: CGPoint(x: p.x, y: geo.size.height))
                         }
-                        .stroke(
-                            theme.accent.opacity(0.45),
-                            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-                        )
+                        .stroke(accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
 
                         Circle()
                             .fill(Duet.surface)
-                            .overlay(Circle().strokeBorder(theme.accent, lineWidth: 3))
-                            .frame(width: 12, height: 12)
+                            .overlay(Circle().strokeBorder(accent, lineWidth: 3))
+                            .frame(width: 13, height: 13)
                             .position(p)
                     }
                 }
@@ -128,9 +149,10 @@ struct HourlySparklineView: View {
         .frame(height: chartHeight)
         .overlay(alignment: .bottom) {
             hourAxis
-                .offset(y: 18)
+                .offset(y: 20)
         }
-        .padding(.bottom, 20)
+        .padding(.bottom, 22)
+        .accessibilityHidden(true)
     }
 
     /// Etichette ogni tre ore: una per ora sarebbe illeggibile a questa
@@ -141,29 +163,18 @@ struct HourlySparklineView: View {
                 ForEach(Array(hours.enumerated()), id: \.offset) { index, hour in
                     if index % 3 == 0 {
                         Text(index == 0 ? "Ora" : Self.hourText(hour.time))
-                            .font(.duetUI(10, .semibold))
-                            .foregroundColor(Duet.ink.opacity(0.45))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                             .position(
-                                x: Self.x(for: index, count: hours.count, width: geo.size.width),
-                                y: 6
+                                x: Self.labelX(for: index, count: hours.count, width: geo.size.width),
+                                y: 7
                             )
                     }
                 }
             }
         }
         .frame(height: 14)
-    }
-
-    private var openButton: some View {
-        Button(action: onOpenDetail) {
-            Text("Apri dettaglio orario")
-                .font(.duetUI(11.5, .bold))
-                .foregroundColor(Color(hex: "7A4B32"))
-                .padding(.vertical, 9)
-                .padding(.horizontal, 14)
-                .background(Capsule().fill(Color(hex: "F6EFE8")))
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Scrubbing
@@ -180,7 +191,7 @@ struct HourlySparklineView: View {
     private func hourLabel(for index: Int) -> String {
         guard index != 0 else { return "adesso" }
         guard hours.indices.contains(index) else { return "" }
-        return Self.hourText(hours[index].time)
+        return "alle \(Self.hourText(hours[index].time))"
     }
 
     // MARK: - Geometria
@@ -189,6 +200,12 @@ struct HourlySparklineView: View {
     static func x(for index: Int, count: Int, width: CGFloat) -> CGFloat {
         guard count > 1 else { return width / 2 }
         return width * CGFloat(index) / CGFloat(count - 1)
+    }
+
+    /// Come `x`, ma con l'etichetta tenuta dentro i bordi: «Ora» centrata sul
+    /// primo punto uscirebbe a sinistra per metà.
+    static func labelX(for index: Int, count: Int, width: CGFloat) -> CGFloat {
+        min(max(x(for: index, count: count, width: width), 14), width - 18)
     }
 
     static func points(for hours: [HourlyForecast], in size: CGSize) -> [CGPoint] {
@@ -222,6 +239,11 @@ struct HourlySparklineView: View {
         let start = slot.index(slot.startIndex, offsetBy: 11)
         let end = slot.index(slot.startIndex, offsetBy: 16)
         return String(slot[start..<end])
+    }
+
+    /// Solo l'ora, «HH», per il confronto con alba e tramonto.
+    static func hourOnly(_ slot: String) -> String {
+        String(slot.dropFirst(11).prefix(2))
     }
 
     static func formatTemp(_ value: Double?) -> String {
