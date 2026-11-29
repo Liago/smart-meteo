@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
-import SegmentedTabs from '@/components/ui/SegmentedTabs';
+import AppShell from '@/components/shell/AppShell';
 import InsightsGrid from '@/components/dashboard/InsightsGrid';
-import { availableTabs, rankInsights, resolveTab, upcomingDays } from '@/lib/dashboard';
+import { availableTabs, rankInsights, resolveTab, weekDays } from '@/lib/dashboard';
 import { useDashboardTab } from '@/lib/useDashboardTab';
 import type { ForecastResponse } from '@/lib/types';
 
@@ -187,29 +187,35 @@ describe('rankInsights', () => {
 	});
 });
 
-describe('upcomingDays', () => {
-	it('conta da domani in avanti, scegliendo per data e non per posizione', () => {
+describe('weekDays', () => {
+	const day = (date: string) => ({
+		date, temp_max: 25, temp_min: 15, precipitation_prob: 10,
+		condition_code: '0', condition_text: 'Sereno',
+	});
+
+	it('parte da oggi e salta ieri, scegliendo per data e non per posizione', () => {
 		// `daily` può aprirsi con IERI: le fonti ragionano in UTC e il primo
 		// cassetto del giorno locale cade il giorno prima.
-		const day = (date: string) => ({
-			date, temp_max: 25, temp_min: 15, precipitation_prob: 10,
-			condition_code: '0', condition_text: 'Sereno',
-		});
-		const data = response({ daily: [day(tomorrow(-1)), day(TODAY), day(tomorrow()), day(tomorrow(2))] });
+		const daily = [day(tomorrow(-1)), day(TODAY), day(tomorrow()), day(tomorrow(2))];
 
-		expect(upcomingDays(data)).toBe(2);
+		expect(weekDays(daily).map((d) => d.date)).toEqual([TODAY, tomorrow(), tomorrow(2)]);
+	});
+
+	it('si ferma a sette giorni', () => {
+		const daily = Array.from({ length: 10 }, (_, i) => day(tomorrow(i)));
+		expect(weekDays(daily)).toHaveLength(7);
 	});
 
 	it('senza daily non conta niente', () => {
-		expect(upcomingDays(response())).toBe(0);
+		expect(weekDays(undefined)).toEqual([]);
 	});
 });
 
 describe('availableTabs', () => {
-	it('con la sola risposta minima restano Oggi e Fonti', () => {
+	it('con la sola risposta minima restano Oggi, Località e Fonti', () => {
 		// Una linguetta che apre una sezione vuota è peggio di una linguetta
 		// assente: la prima si scopre solo cliccandola.
-		expect(availableTabs(response()).map((t) => t.id)).toEqual(['oggi', 'fonti']);
+		expect(availableTabs(response()).map((t) => t.id)).toEqual(['oggi', 'localita', 'fonti']);
 	});
 
 	it('conta le schede di Per te e le fonti nel badge', () => {
@@ -243,60 +249,66 @@ describe('resolveTab', () => {
 	});
 });
 
-describe('SegmentedTabs', () => {
+// L'account legge la sessione Supabase: qui interessa solo la navigazione.
+jest.mock('../components/AuthButton', () => ({
+	__esModule: true,
+	default: () => <a href="/login">Accedi</a>,
+}));
+
+describe('AppShell', () => {
 	const items = [
-		{ id: 'oggi', label: 'Oggi' },
-		{ id: 'settimana', label: 'Settimana', count: 6 },
-		{ id: 'fonti', label: 'Fonti', count: 3 },
+		{ id: 'oggi' as const, label: 'Oggi' },
+		{ id: 'settimana' as const, label: 'Settimana', count: 7 },
+		{ id: 'localita' as const, label: 'Località' },
+		{ id: 'fonti' as const, label: 'Fonti', count: 3 },
 	];
 
-	function setup(value = 'oggi') {
-		const onChange = jest.fn();
+	it('accende la voce della sezione aperta, in barra laterale e in barra dei tab', () => {
 		render(
-			<SegmentedTabs
-				items={items}
-				value={value}
-				onChange={onChange}
-				idPrefix="test"
-				aria-label="Sezioni"
-			/>
+			<AppShell tabs={items} active="settimana" onSelect={jest.fn()}>
+				<p>contenuto</p>
+			</AppShell>
 		);
-		return onChange;
-	}
-
-	it('si annuncia come tablist e lega ogni linguetta al suo pannello', () => {
-		setup();
-		expect(screen.getByRole('tablist', { name: 'Sezioni' })).toBeInTheDocument();
-		expect(screen.getByRole('tab', { name: /Oggi/ })).toHaveAttribute('aria-controls', 'test-panel-oggi');
-		expect(screen.getByRole('tab', { name: /Oggi/ })).toHaveAttribute('aria-selected', 'true');
+		const current = screen.getAllByRole('link', { current: 'page' });
+		// Una voce nella barra laterale, una nella barra dei tab del telefono.
+		expect(current).toHaveLength(2);
+		for (const link of current) expect(link).toHaveTextContent(/^Settimana/);
 	});
 
-	it('solo la linguetta attiva è raggiungibile col Tab', () => {
-		// Nel pattern tablist ci si sposta con le frecce: se tutte fossero
-		// raggiungibili, arrivare al contenuto da tastiera costerebbe tre Tab.
-		setup();
-		expect(screen.getByRole('tab', { name: /Oggi/ })).toHaveAttribute('tabindex', '0');
-		expect(screen.getByRole('tab', { name: /Settimana/ })).toHaveAttribute('tabindex', '-1');
+	it('sulla dashboard una voce cambia ancora senza navigare', () => {
+		const onSelect = jest.fn();
+		render(
+			<AppShell tabs={items} active="oggi" onSelect={onSelect}>
+				<p>contenuto</p>
+			</AppShell>
+		);
+		const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+		const link = within(nav).getByRole('link', { name: /^Località/ });
+		expect(link).toHaveAttribute('href', '#localita');
+		fireEvent.click(link);
+		expect(onSelect).toHaveBeenCalledWith('localita');
 	});
 
-	it('le frecce scorrono le sezioni e girano in tondo', () => {
-		const onChange = setup();
-		const list = screen.getByRole('tablist');
-
-		fireEvent.keyDown(list, { key: 'ArrowRight' });
-		expect(onChange).toHaveBeenLastCalledWith('settimana');
-
-		fireEvent.keyDown(list, { key: 'ArrowLeft' });
-		expect(onChange).toHaveBeenLastCalledWith('fonti');
-
-		fireEvent.keyDown(list, { key: 'End' });
-		expect(onChange).toHaveBeenLastCalledWith('fonti');
+	it('dalle altre pagine le voci tornano alla dashboard', () => {
+		render(
+			<AppShell tabs={items} active="fonti">
+				<p>contenuto</p>
+			</AppShell>
+		);
+		const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+		expect(within(nav).getByRole('link', { name: /^Settimana/ })).toHaveAttribute('href', '/#settimana');
 	});
 
-	it('il badge accompagna l etichetta senza sostituirla', () => {
-		setup();
-		const settimana = screen.getByRole('tab', { name: /Settimana/ });
-		expect(within(settimana).getByText('6')).toBeInTheDocument();
+	it('Fonti sta nel gruppo secondario e non nella barra dei tab', () => {
+		render(
+			<AppShell tabs={items} active="oggi" onSelect={jest.fn()}>
+				<p>contenuto</p>
+			</AppShell>
+		);
+		const tabBar = screen.getByRole('navigation', { name: 'Sezioni' });
+		expect(within(tabBar).queryByRole('link', { name: /^Fonti/ })).not.toBeInTheDocument();
+		const sidebar = screen.getByRole('navigation', { name: 'Navigazione principale' });
+		expect(within(sidebar).getByRole('link', { name: /^Fonti/ })).toHaveTextContent('3');
 	});
 });
 

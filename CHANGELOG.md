@@ -13,7 +13,40 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+## [1.3.0] — 2026-11-29 (build 4)
+
 ### Cambiato
+
+- **Web, revamp completo della UI** (dal canvas «Smart Meteo Web — Revamp»).
+  Il tema unico scuro «Notte» lascia il posto a colori semantici chiari e
+  scuri, che seguono il sistema; la voce «Aspetto» nella barra laterale lo
+  forza su Chiaro o Scuro, e uno script nel `<head>` lo applica prima del
+  primo disegno. La navigazione è quella dell'app iOS: Oggi, Settimana, Per
+  te e Località nella barra laterale su desktop e in una barra dei tab su
+  telefono, con Fonti e account nel gruppo secondario. Le voci sono link con
+  `aria-current`, non più linguette.
+- **Web, Oggi.** Temperatura e condizione sul fondo pagina, con massima,
+  minima e percepita, e una riga su domani che apre la settimana. Accanto ci
+  sono le allerte e la pioggia minuto per minuto. Sotto: le prossime 12 ore
+  con la temperatura scritta sotto la curva, sei riquadri (vento in km/h,
+  pioggia di oggi, umidità, UV, qualità dell'aria, pressione con un
+  giudizio), la giornata con i consigli, e «Sole e luna» accanto
+  all'affidabilità delle fonti. I riquadri aprono il dettaglio orario sulla
+  loro metrica. Le tessere girevoli non ci sono più: la qualità dell'aria,
+  l'unico dato con un dettaglio vero, stava sul retro delle precipitazioni.
+- **Web, tutte le allerte sono visibili in Oggi**, non solo le severe: il
+  badge dell'intestazione che nascondeva le gialle è stato tolto.
+- **Web, Settimana.** Elenco dei giorni con le barre sulla scala della
+  settimana e, accanto, il dettaglio del giorno scelto: le ore ogni tre,
+  pioggia, vento massimo, UV e «Ora per ora». Oggi è la prima riga, come su
+  iOS; ieri resta fuori, scelto per data.
+- **Web, Per te.** La scheda più rilevante occupa la riga intera, e le
+  schede assenti sono dichiarate («Mare: località nell'entroterra»).
+- **Web, gestione fonti e accesso** sul nuovo linguaggio. Le fonti stanno in
+  una tabella divisa in modelli numerici, servizi meteo e riferimento, con
+  interruttori `role="switch"`. Nell'accesso il pulsante resta spento con i
+  campi vuoti, l'email viene ripulita dagli spazi e i due errori Supabase
+  più frequenti sono tradotti.
 
 - **iOS, «Prossime ore» torna alla curva.** Al posto della striscia di
   colonne c'è di nuovo la curva da trascinare del ridisegno di settembre, sul
@@ -26,6 +59,11 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
   visibilità.
 
 ### Aggiunto
+
+- **Web, sezione Località**: ricerca, posizione attuale e i luoghi salvati,
+  con azioni sempre visibili (imposta come casa, rimuovi). Prima i luoghi
+  stavano solo nel menu della ricerca, con una «x» che compariva al
+  passaggio del mouse, quindi su telefono non compariva mai.
 
 - **iOS, dettaglio della qualità dell'aria.** Toccando la tessera si apre un
   foglio con l'indice, la frase di sintesi e un inquinante per riga (PM2.5,

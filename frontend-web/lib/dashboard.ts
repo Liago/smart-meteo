@@ -35,7 +35,7 @@ import type {
  */
 
 /** Le quattro sezioni della dashboard. */
-export type TabId = 'oggi' | 'settimana' | 'perte' | 'fonti';
+export type TabId = 'oggi' | 'settimana' | 'perte' | 'localita' | 'fonti';
 
 /** Le schede di approfondimento, che il backend manda solo quando ha senso. */
 export type InsightId =
@@ -246,43 +246,57 @@ export function rankInsights(data: ForecastResponse): InsightCard[] {
 }
 
 /**
- * I sette giorni che la sezione «Settimana» può mostrare.
+ * I giorni della sezione «Settimana»: da oggi in avanti, fino a sette.
  *
- * Duplica di proposito il filtro di `ForecastDetails`: la sezione va nascosta
- * *prima* di renderizzarne il contenuto, altrimenti resta una linguetta che
- * apre il vuoto. `daily` può aprirsi con ieri — le fonti ragionano in UTC — e
- * si sceglie sempre per data, mai per posizione.
+ * Dal revamp 2026-11 oggi è la prima riga della settimana, come su iOS: la
+ * sezione ha una voce sua nella navigazione e non sta più sotto il riquadro
+ * delle condizioni attuali, quindi confrontare oggi con domani è proprio la
+ * domanda a cui deve rispondere. Ieri resta fuori — si sceglie per data, mai
+ * per posizione, perché `daily` può aprirsi con il giorno prima.
  */
-export function upcomingDays(data: ForecastResponse, now = new Date()): number {
-	if (!data.daily) return 0;
+export function weekDays<T extends { date: string }>(daily: T[] | undefined, now = new Date()): T[] {
+	if (!daily) return [];
 	const today = now.toLocaleDateString('sv-SE');
-	return data.daily.filter((d) => d.date.slice(0, 10) > today).length;
+	return daily.filter((d) => d.date.slice(0, 10) >= today).slice(0, 7);
 }
 
 export interface TabDescriptor {
 	id: TabId;
 	label: string;
-	/** Mostrato nella linguetta quando c'è qualcosa da contare. */
+	/** Mostrato accanto alla voce quando c'è qualcosa da contare. */
 	count?: number;
 }
+
+/** Le voci principali della navigazione; «Fonti» sta nel gruppo secondario. */
+export const PRIMARY_TABS: TabId[] = ['oggi', 'settimana', 'perte', 'localita'];
+
+/**
+ * Le sezioni quando non c'è ancora una previsione: al primo accesso, prima di
+ * aver scelto un luogo, servono solo il benvenuto e la ricerca.
+ */
+export const NO_DATA_TABS: TabDescriptor[] = [
+	{ id: 'oggi', label: 'Oggi' },
+	{ id: 'localita', label: 'Località' },
+];
 
 /**
  * Le sezioni effettivamente disponibili per questa risposta.
  *
- * Una linguetta che apre una sezione vuota è peggio di una linguetta assente:
- * la prima si scopre solo cliccandola. «Oggi» e «Fonti» ci sono sempre, perché
- * ci sono sempre un orario e un elenco di fonti.
+ * Una voce che apre una sezione vuota è peggio di una voce assente: la prima
+ * si scopre solo cliccandola. «Oggi», «Località» e «Fonti» ci sono sempre,
+ * perché ci sono sempre un orario, un luogo e un elenco di fonti.
  */
 export function availableTabs(data: ForecastResponse, now = new Date()): TabDescriptor[] {
 	const tabs: TabDescriptor[] = [{ id: 'oggi', label: 'Oggi' }];
 
-	const days = upcomingDays(data, now);
+	const days = weekDays(data.daily, now).length;
 	if (days > 0) tabs.push({ id: 'settimana', label: 'Settimana', count: days });
 
 	const insights = rankInsights(data);
 	if (insights.length > 0)
 		tabs.push({ id: 'perte', label: 'Per te', count: insights.length });
 
+	tabs.push({ id: 'localita', label: 'Località' });
 	tabs.push({ id: 'fonti', label: 'Fonti', count: data.sources_used.length });
 
 	return tabs;

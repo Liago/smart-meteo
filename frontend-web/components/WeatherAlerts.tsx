@@ -74,7 +74,7 @@ export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
 							initial={{ opacity: 0, y: -10 }}
 							animate={{ opacity: 1, y: 0 }}
 							exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-							className="border rounded-[14px] overflow-hidden"
+							className="border rounded-[18px] overflow-hidden"
 							style={{ background: styles.bg, borderColor: styles.border }}
 						>
 							<div className="flex items-start gap-3 p-4">
@@ -124,7 +124,7 @@ export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
 								<div className="flex items-center gap-1 flex-shrink-0">
 									<button
 										onClick={() => setExpandedId(isExpanded ? null : alert.id)}
-										className="dt-icon-btn p-1 rounded-lg transition-colors"
+										className="dt-icon-btn flex h-9 w-9 items-center justify-center rounded-lg transition-colors"
 										style={{ color: styles.icon }}
 										aria-label={isExpanded ? 'Comprimi' : 'Espandi'}
 									>
@@ -136,7 +136,7 @@ export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
 									</button>
 									<button
 										onClick={() => setDismissed(prev => new Set([...prev, alert.id]))}
-										className="dt-icon-btn p-1 rounded-lg transition-colors"
+										className="dt-icon-btn flex h-9 w-9 items-center justify-center rounded-lg transition-colors"
 										style={{ color: styles.icon }}
 										aria-label="Nascondi allerta"
 									>

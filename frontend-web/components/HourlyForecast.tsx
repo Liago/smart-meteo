@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import type { HourlyForecast, AstronomyData } from '@/lib/types';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { ChevronRight, Sunrise, Sunset } from 'lucide-react';
 import WeatherIcon from './WeatherIcon';
 
 interface HourlyForecastProps {
@@ -12,6 +13,8 @@ interface HourlyForecastProps {
 	title?: string;
 	/** Se passata, ogni ora diventa cliccabile e apre il dettaglio precipitazioni. */
 	onPrecipitationClick?: (isoTime: string) => void;
+	/** Se passata, l'intestazione ha il collegamento «Dettaglio orario». */
+	onOpenDetail?: () => void;
 }
 
 // Discriminator type for the items in our timeline
@@ -22,7 +25,7 @@ type TimelineItem =
 /** Larghezza minima di una colonna: sotto, orario e percentuale si toccano. */
 const MIN_COLUMN = 64;
 /** Altezza della fascia del grafico, fra la riga delle icone e quella degli orari. */
-const CHART_HEIGHT = 96;
+const CHART_HEIGHT = 72;
 const PAD_TOP = 10;
 const PAD_BOTTOM = 8;
 
@@ -54,7 +57,7 @@ const minutesOfDay = (t: number) => {
 	return d.getHours() * 60 + d.getMinutes();
 };
 
-export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', title = 'Andamento orario', onPrecipitationClick }: HourlyForecastProps) {
+export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', title = 'Prossime 12 ore', onPrecipitationClick, onOpenDetail }: HourlyForecastProps) {
 	// Ref a callback: il contenitore compare solo quando c'è un grafico da
 	// disegnare, e un ref a oggetto non farebbe ripartire la misura.
 	const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -192,9 +195,32 @@ export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', ti
 
 	if (!chart) return null;
 
+	// Altezze fisse delle righe della colonna: il grafico sta dietro le colonne
+	// e deve cadere esattamente nello spazio lasciato fra icona e temperatura.
+	const TIME_ROW = 20;
+	const ICON_ROW = 30;
+	const GAP = 4;
+	const chartTop = TIME_ROW + ICON_ROW + GAP * 2;
+	const firstWeather = chart.points.findIndex((p) => p.type === 'weather');
+
 	return (
 		<section className="glass p-5" style={{ color: 'var(--color-duet-ink)' }} aria-label={title || 'Andamento orario'}>
-			{title && <h3 className="card-label mb-3">{title}</h3>}
+			{(title || onOpenDetail) && (
+				<div className="mb-2 flex items-center justify-between gap-3">
+					{title ? <h2 className="card-label m-0">{title}</h2> : <span />}
+					{onOpenDetail && (
+						<button
+							type="button"
+							onClick={onOpenDetail}
+							className="inline-flex min-h-11 items-center gap-1 text-[15px] font-medium"
+							style={{ color: 'var(--color-duet-accent-ink)' }}
+						>
+							Dettaglio orario
+							<ChevronRight className="h-4 w-4" aria-hidden="true" />
+						</button>
+					)}
+				</div>
+			)}
 
 			<div ref={setContainer} className="overflow-x-auto pb-1 [scrollbar-width:thin]">
 				<div className="relative" style={{ width: chart.width }}>
@@ -204,32 +230,25 @@ export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', ti
 						height={CHART_HEIGHT}
 						viewBox={`0 0 ${chart.width} ${CHART_HEIGHT}`}
 						className="pointer-events-none absolute left-0"
-						style={{ top: 38 }}
+						style={{ top: chartTop }}
 						aria-hidden="true"
 					>
 						<defs>
 							<linearGradient id={`area-${uid}`} x1="0" y1="0" x2="0" y2="1">
-								<stop offset="0%" stopColor="#3b82f6" stopOpacity="0.55" />
-								<stop offset="100%" stopColor="#3b82f6" stopOpacity="0.04" />
+								<stop offset="0%" style={{ stopColor: 'var(--color-duet-accent)', stopOpacity: 0.22 }} />
+								<stop offset="100%" style={{ stopColor: 'var(--color-duet-accent)', stopOpacity: 0 }} />
 							</linearGradient>
-							<filter id={`glow-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
-								<feGaussianBlur stdDeviation="2.5" result="blur" />
-								<feMerge>
-									<feMergeNode in="blur" />
-									<feMergeNode in="SourceGraphic" />
-								</feMerge>
-							</filter>
 						</defs>
 						<path d={chart.areaD} fill={`url(#area-${uid})`} />
 						{/* Banda 10°-90° percentile fra i membri dell'ensemble: quanto la
 						    previsione è incerta, non solo quale valore è più probabile. */}
 						{chart.bandD && (
-							<path d={chart.bandD} fill="#93c5fd" opacity={0.18} aria-hidden="true" />
+							<path d={chart.bandD} style={{ fill: 'var(--color-duet-accent)' }} opacity={0.12} aria-hidden="true" />
 						)}
 						<motion.path
 							d={chart.pathD}
 							fill="none"
-							stroke="#60a5fa"
+							style={{ stroke: 'var(--color-duet-accent)' }}
 							strokeWidth="2.5"
 							strokeLinecap="round"
 							strokeLinejoin="round"
@@ -242,11 +261,12 @@ export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', ti
 								key={i}
 								cx={p.x}
 								cy={p.y}
-								r={4}
-								fill={p.type === 'sun' ? '#fbbf24' : '#dbeafe'}
-								stroke={p.type === 'sun' ? '#fde68a' : '#60a5fa'}
-								strokeWidth="1.5"
-								filter={`url(#glow-${uid})`}
+								r={p.type === 'sun' ? 4.5 : 3.5}
+								style={{
+									fill: p.type === 'sun' ? 'var(--color-duet-sun)' : 'var(--color-duet-surface)',
+									stroke: p.type === 'sun' ? 'var(--color-duet-sun)' : 'var(--color-duet-accent)',
+								}}
+								strokeWidth="2"
 							>
 								<title>{`${formatHour(p.time)} · ${Math.round(p.temp)}°`}</title>
 							</circle>
@@ -255,39 +275,49 @@ export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', ti
 
 					<div className="relative flex">
 						{chart.points.map((p, i) => {
+							const isNow = mode === 'next-12' && i === firstWeather;
+							const temp = `${Math.round(p.temp)}°`;
 							const content = (
 								<>
-									<span className="flex h-7 items-center justify-center" style={{ color: 'var(--color-duet-ink-soft)' }}>
+									<span
+										className="flex items-center justify-center text-[13px] tabular-nums"
+										style={{ height: TIME_ROW, color: isNow ? 'var(--color-duet-ink)' : 'var(--color-duet-muted)', fontWeight: isNow ? 700 : 500 }}
+									>
+										{isNow ? 'Ora' : formatHour(p.time)}
+									</span>
+									<span className="flex items-center justify-center" style={{ height: ICON_ROW, color: 'var(--color-duet-ink-soft)' }}>
 										{p.type === 'weather' ? (
-											<WeatherIcon code={p.data.condition_code} isNight={isNight(p.time)} className="h-5 w-5" />
+											<WeatherIcon code={p.data.condition_code} isNight={isNight(p.time)} className="h-6 w-6" />
+										) : p.data.label === 'Alba' ? (
+											<Sunrise className="h-6 w-6" style={{ color: 'var(--color-duet-sun)' }} aria-hidden="true" />
 										) : (
-											<span className="text-[18px] leading-none" aria-hidden="true">{p.data.label === 'Alba' ? '🌅' : '🌇'}</span>
+											<Sunset className="h-6 w-6" style={{ color: 'var(--color-duet-sun)' }} aria-hidden="true" />
 										)}
 									</span>
-									<span style={{ height: CHART_HEIGHT + 8 }} aria-hidden="true" />
-									<span className="w-full pt-2.5 text-sm font-semibold tabular-nums" style={{ borderTop: '1px solid var(--color-duet-border)', color: 'var(--color-duet-ink)' }}>
-										{formatHour(p.time)}
-									</span>
+									<span style={{ height: CHART_HEIGHT }} aria-hidden="true" />
 									{p.type === 'weather' ? (
-										<span className="text-[13px] font-semibold tabular-nums" style={{ color: 'var(--color-duet-accent-ink)' }}>
-											{p.data.precipitation_prob != null ? `${Math.round(p.data.precipitation_prob)}%` : '–'}
-										</span>
+										<span className="text-[17px] font-semibold tabular-nums" style={{ height: 24 }}>{temp}</span>
 									) : (
-										<span className="text-[13px] font-semibold" style={{ color: 'var(--color-duet-amber-ink)' }}>{p.data.label}</span>
+										<span className="text-[13px] font-medium leading-6" style={{ height: 24, color: 'var(--color-duet-muted)' }}>{p.data.label}</span>
 									)}
+									<span className="text-[13px] font-semibold tabular-nums" style={{ height: 18, color: 'var(--color-duet-accent-ink)' }}>
+										{p.type === 'weather' && p.data.precipitation_prob != null && p.data.precipitation_prob >= 10
+											? `${Math.round(p.data.precipitation_prob)}%`
+											: ''}
+									</span>
 								</>
 							);
 
-							const temp = `${Math.round(p.temp)}°`;
+							const colClass = 'flex flex-none flex-col items-center text-center rounded-xl pt-2 pb-1';
+							const colStyle = {
+								width: chart.column,
+								gap: GAP,
+								background: isNow ? 'var(--color-duet-accent-soft)' : undefined,
+							};
 
 							if (!onPrecipitationClick || p.type !== 'weather') {
 								return (
-									<div
-										key={i}
-										className="flex flex-none flex-col items-center gap-0.5 py-1 text-center"
-										style={{ width: chart.column }}
-										title={p.type === 'weather' ? `${formatHour(p.time)} · ${temp}` : undefined}
-									>
+									<div key={i} className={colClass} style={colStyle} title={`${formatHour(p.time)} · ${temp}`}>
 										{content}
 									</div>
 								);
@@ -300,8 +330,8 @@ export default function HourlyForecast({ hourly, astronomy, mode = 'next-12', ti
 									onClick={() => onPrecipitationClick(p.data.time)}
 									aria-label={`Dettaglio precipitazioni delle ${formatHour(p.time)}, ${temp}`}
 									title={`${formatHour(p.time)} · ${temp}`}
-									className="dt-row flex flex-none cursor-pointer flex-col items-center gap-0.5 py-1 text-center"
-									style={{ width: chart.column }}
+									className={`dt-row cursor-pointer ${colClass}`}
+									style={colStyle}
 								>
 									{content}
 								</button>

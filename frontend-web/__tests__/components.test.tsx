@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import CurrentWeather from '@/components/CurrentWeather';
+import TodayHero from '@/components/today/TodayHero';
+import ConditionTiles, { pressureNote } from '@/components/today/ConditionTiles';
+import ReliabilityCard from '@/components/today/ReliabilityCard';
 import DayNarrative from '@/components/DayNarrative';
 import SourcesIndicator from '@/components/SourcesIndicator';
 import ErrorFallback from '@/components/ErrorFallback';
@@ -31,37 +33,83 @@ const mockForecastData: ForecastCurrent = {
   air_quality: null,
 };
 
-describe('CurrentWeather', () => {
-  it('should render temperature', () => {
-    render(
-      <CurrentWeather data={mockForecastData} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    expect(screen.getByText('23')).toBeInTheDocument(); // Math.round(22.5) = 23
+const oggi: DailyForecast = {
+  date: '2026-11-29',
+  temp_max: 26.4,
+  temp_min: 14.6,
+  precipitation_prob: 40,
+  condition_code: '61',
+  condition_text: 'Pioggia',
+  uv_index_max: 6,
+  precipitation_mm: 6.2,
+};
+
+describe('TodayHero', () => {
+  it('mostra la temperatura arrotondata con il grado', () => {
+    render(<TodayHero current={mockForecastData} isDay />);
+    expect(screen.getByText('23°')).toBeInTheDocument(); // Math.round(22.5) = 23
   });
 
-  it('should render location name', () => {
-    render(
-      <CurrentWeather data={mockForecastData} locationName="Roma" sourcesCount={3} isDay={true} />
-    );
-    expect(screen.getByText('Roma')).toBeInTheDocument();
-  });
-
-  it('should render sources count', () => {
-    render(
-      <CurrentWeather data={mockForecastData} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    expect(screen.getByText(/Aggregato da 5 fonti/)).toBeInTheDocument();
-  });
-
-  it('should render condition label', () => {
-    render(
-      <CurrentWeather data={mockForecastData} locationName="Milano" sourcesCount={3} isDay={true} />
-    );
+  it('mostra la condizione in italiano', () => {
+    render(<TodayHero current={mockForecastData} isDay />);
     expect(screen.getByText('Sereno')).toBeInTheDocument();
+  });
+
+  it('massima e minima vengono dal giorno di oggi, la percepita da adesso', () => {
+    render(<TodayHero current={mockForecastData} today={oggi} isDay />);
+    expect(screen.getByText('Max 26° · Min 15° · Percepita 21°')).toBeInTheDocument();
+  });
+
+  it('la riga su domani apre la settimana', async () => {
+    const user = userEvent.setup();
+    const onOpenWeek = jest.fn();
+    render(<TodayHero current={mockForecastData} tomorrow="sereno, 12-20°." tomorrowCode="0" onOpenWeek={onOpenWeek} isDay />);
+    await user.click(screen.getByRole('link', { name: /Domani/ }));
+    expect(onOpenWeek).toHaveBeenCalled();
+  });
+
+  it('senza una frase su domani la riga non compare', () => {
+    render(<TodayHero current={mockForecastData} isDay />);
+    expect(screen.queryByRole('link', { name: /Domani/ })).not.toBeInTheDocument();
   });
 });
 
-describe('CurrentWeather air quality', () => {
+describe('ConditionTiles', () => {
+  it('scrive il vento in km/h, non in m/s', () => {
+    render(<ConditionTiles current={mockForecastData} />);
+    // 4,2 m/s = 15 km/h; raffica 7,5 m/s = 27 km/h
+    expect(screen.getByRole('group', { name: /Vento 15 chilometri orari, raffiche fino a 27/ })).toBeInTheDocument();
+    expect(screen.getByText('Raffiche fino a 27 · da sud')).toBeInTheDocument();
+  });
+
+  it('con i millimetri del giorno mostra il totale di oggi', () => {
+    render(<ConditionTiles current={mockForecastData} today={oggi} />);
+    expect(screen.getByText('Pioggia oggi')).toBeInTheDocument();
+    expect(screen.getByText('6,2')).toBeInTheDocument();
+    expect(screen.getByText('Probabilità fino al 40%')).toBeInTheDocument();
+  });
+
+  it('un riquadro apre il dettaglio orario sulla sua metrica', async () => {
+    const user = userEvent.setup();
+    const onOpenMetric = jest.fn();
+    render(<ConditionTiles current={mockForecastData} onOpenMetric={onOpenMetric} />);
+    await user.click(screen.getByRole('button', { name: /Umidità 55 per cento/ }));
+    expect(onOpenMetric).toHaveBeenCalledWith('humidity');
+  });
+
+  it('senza indice di qualità dell aria il riquadro non compare', () => {
+    render(<ConditionTiles current={{ ...mockForecastData, aqi: null }} />);
+    expect(screen.queryByText('Qualità aria')).not.toBeInTheDocument();
+  });
+
+  it('la pressione ha un giudizio, non solo un numero', () => {
+    expect(pressureNote(992)).toBe('Bassa: tempo instabile');
+    expect(pressureNote(1013)).toBe('Nella norma');
+    expect(pressureNote(1030)).toBe('Alta: tempo stabile');
+  });
+});
+
+describe('ConditionTiles air quality', () => {
   const withAirQuality: ForecastCurrent = {
     ...mockForecastData,
     air_quality: {
@@ -75,39 +123,22 @@ describe('CurrentWeather air quality', () => {
     },
   };
 
-  // La tile "Precipitaz." mostra la qualità dell'aria sul retro: va girata
-  // prima di poter raggiungere il bottone di dettaglio.
-  const flipAqiTile = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByText('Precipitaz.'));
-  };
-
-  it('labels the AQI value with the same wording as the iOS app', async () => {
-    const user = userEvent.setup();
-    render(
-      <CurrentWeather data={withAirQuality} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    await flipAqiTile(user);
+  it('labels the AQI value with the same wording as the iOS app', () => {
+    render(<ConditionTiles current={withAirQuality} />);
     expect(screen.getByText('Moderata')).toBeInTheDocument(); // aqi: 2
   });
 
-  it('hides the detail button when no source provides air quality', async () => {
-    const user = userEvent.setup();
-    render(
-      <CurrentWeather data={mockForecastData} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    await flipAqiTile(user);
+  it('without a detailed source the tile is not a button', () => {
+    render(<ConditionTiles current={mockForecastData} />);
     expect(
-      screen.queryByRole('button', { name: /Dettaglio qualità dell'aria/ })
+      screen.queryByRole('button', { name: /Qualità dell'aria/ })
     ).not.toBeInTheDocument();
   });
 
   it('opens the detail with every pollutant and the generated description', async () => {
     const user = userEvent.setup();
-    render(
-      <CurrentWeather data={withAirQuality} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    await flipAqiTile(user);
-    await user.click(screen.getByRole('button', { name: /Dettaglio qualità dell'aria/ }));
+    render(<ConditionTiles current={withAirQuality} />);
+    await user.click(screen.getByRole('button', { name: /Qualità dell'aria/ }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Qualità buona. Tutti i valori nella norma.')).toBeInTheDocument();
@@ -122,13 +153,30 @@ describe('CurrentWeather air quality', () => {
 
   it('closes the detail from the close button', async () => {
     const user = userEvent.setup();
-    render(
-      <CurrentWeather data={withAirQuality} locationName="Milano" sourcesCount={5} isDay={true} />
-    );
-    await flipAqiTile(user);
-    await user.click(screen.getByRole('button', { name: /Dettaglio qualità dell'aria/ }));
+    render(<ConditionTiles current={withAirQuality} />);
+    await user.click(screen.getByRole('button', { name: /Qualità dell'aria/ }));
     await user.click(screen.getByRole('button', { name: 'Chiudi' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('ReliabilityCard', () => {
+  it('dichiara l accordo e la forbice fra la fonte più fredda e la più calda', () => {
+    render(
+      <ReliabilityCard
+        sourcesCount={9}
+        confidence={{ score: 86, level: 'high', sources_count: 9, temperature: { spread: 0.6, min: 8.2, max: 10.1 }, precipitation_prob: null }}
+      />
+    );
+    expect(screen.getByText('Le fonti concordano')).toBeInTheDocument();
+    expect(screen.getByText('Indice di accordo 86 su 100 · 9 fonti')).toBeInTheDocument();
+    expect(screen.getByText('Più fredda 8°')).toBeInTheDocument();
+    expect(screen.getByText('Più calda 10°')).toBeInTheDocument();
+  });
+
+  it('senza indice resta il numero di fonti', () => {
+    render(<ReliabilityCard sourcesCount={5} confidence={null} />);
+    expect(screen.getByText('Previsione aggregata da 5 fonti')).toBeInTheDocument();
   });
 });
 
@@ -201,10 +249,9 @@ describe('DayNarrative', () => {
     expect(screen.getByText('Sera')).toBeInTheDocument();
   });
 
-  it('should render the section for tomorrow', () => {
+  it('domani non sta più qui: è la riga sotto la temperatura', () => {
     render(<DayNarrative current={mockForecastData} hourly={hourly} daily={daily} />);
-    expect(screen.getByRole('heading', { name: 'Domani' })).toBeInTheDocument();
-    expect(screen.getByText('Sereno, 18-28°, temperature stabili.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Domani' })).not.toBeInTheDocument();
   });
 
   it('should render the advice block only when a rule fires', () => {

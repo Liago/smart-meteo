@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { AlertTriangle, Info } from 'lucide-react';
 import type { AstronomyData, DailyForecast, ForecastCurrent, HourlyForecast } from '@/lib/types';
 import { buildDayNarrative } from '@/lib/narrative';
 import WeatherIcon from './WeatherIcon';
@@ -14,15 +14,17 @@ interface DayNarrativeProps {
 }
 
 /**
- * Racconto discorsivo della giornata, in due schede affiancate: «La giornata»
- * e «Domani». Tutta la logica sta in `lib/narrative.ts`: qui si renderizza
- * soltanto. Se i dati non bastano a raccontare nulla il motore restituisce
- * `null` e le schede spariscono, senza placeholder.
+ * Racconto discorsivo della giornata, fascia per fascia, con i consigli.
+ * Tutta la logica sta in `lib/narrative.ts`: qui si renderizza soltanto. Se i
+ * dati non bastano a raccontare nulla il motore restituisce `null` e la
+ * scheda sparisce, senza placeholder.
  *
  * Le fasce già trascorse non si mostrano: alle dieci di sera «Mattina:
- * sereno» è cronaca, non previsione, e la scheda deve rispondere a «cosa mi
- * aspetta». Se fossero tutte passate — succede solo a ridosso di mezzanotte —
- * resta l'ultima, perché una scheda vuota direbbe che non c'è nulla da sapere.
+ * sereno» è cronaca, non previsione. Se fossero tutte passate — succede solo
+ * a ridosso di mezzanotte — resta l'ultima.
+ *
+ * «Domani» non sta più qui: dal revamp è la riga sotto la temperatura, che
+ * apre la settimana — la domanda viene subito dopo «che tempo fa adesso».
  */
 export default function DayNarrative({ current, hourly, daily, astronomy }: DayNarrativeProps) {
 	const narrative = useMemo(
@@ -32,84 +34,54 @@ export default function DayNarrative({ current, hourly, daily, astronomy }: DayN
 
 	if (!narrative) return null;
 
-	const { parts, advice, tomorrow, tomorrowCode } = narrative;
+	const { parts, advice } = narrative;
 	const upcoming = parts.filter((p) => !p.isPast);
 	const visible = upcoming.length > 0 ? upcoming : parts.slice(-1);
 
 	return (
-		<div className={`grid grid-cols-1 gap-5 ${tomorrow ? 'md:grid-cols-2' : ''}`}>
-			<motion.section
-				initial={{ opacity: 0, y: 20 }}
-				animate={{ opacity: 1, y: 0 }}
-				transition={{ duration: 0.6, delay: 0.1 }}
-				className="glass p-5"
-				style={{ color: 'var(--color-duet-ink)' }}
-				aria-label="Racconto della giornata"
-			>
-				<h3 className="card-label mb-3">La giornata</h3>
-
-				<ul className="flex flex-col gap-3.5">
-					{visible.map((part) => (
-						<li key={part.id} className="flex items-start gap-3">
-							<span className="icon-chip h-[38px] w-[38px] shrink-0 text-xl" aria-hidden="true">
-								{part.icon}
-							</span>
-							<div className="min-w-0">
-								<p className="text-[12px] font-bold uppercase tracking-wide" style={{ color: 'var(--color-duet-amber-ink)' }}>
-									{part.label}
-								</p>
-								<p className="mt-0.5 text-sm leading-relaxed" style={{ color: 'var(--color-duet-ink-soft)' }}>
-									{part.sentence}
-								</p>
-							</div>
-						</li>
-					))}
-				</ul>
+		<section className="glass p-5" style={{ color: 'var(--color-duet-ink)' }} aria-label="Racconto della giornata">
+			<div className="flex flex-wrap gap-x-8 gap-y-5">
+				<div className="flex min-w-[260px] flex-[1_1_340px] flex-col gap-3">
+					<h2 className="card-label m-0">La giornata</h2>
+					<ul className="m-0 flex list-none flex-col gap-3.5 p-0">
+						{visible.map((part) => (
+							<li key={part.id} className="flex items-start gap-3">
+								<span className="icon-chip h-[38px] w-[38px] shrink-0" aria-hidden="true">
+									<WeatherIcon code={part.code ?? undefined} className="h-5 w-5" />
+								</span>
+								<div className="min-w-0">
+									<p className="m-0 text-[13px] font-semibold" style={{ color: 'var(--color-duet-muted)' }}>{part.label}</p>
+									<p className="m-0 mt-0.5 text-[15px] leading-relaxed">{part.sentence}</p>
+								</div>
+							</li>
+						))}
+					</ul>
+				</div>
 
 				{advice.length > 0 && (
-					<div className="mt-4 pt-4" style={{ borderTop: '1px solid var(--color-duet-border)' }}>
-						<h3 className="card-label mb-2.5">Consigli</h3>
-						<ul className="flex flex-col gap-2">
-							{advice.map((item) => (
-								<li key={item.id} className="flex items-start gap-3">
-									<span className="shrink-0 text-base leading-6" aria-hidden="true">
-										{item.icon}
-									</span>
-									<p
-										className="text-sm leading-relaxed"
-										style={{ color: item.severity === 'warning' ? 'var(--color-duet-ink-soft)' : 'var(--color-duet-muted)' }}
-									>
-										{item.text}
-									</p>
-								</li>
-							))}
+					<div className="flex min-w-[240px] flex-[1_1_300px] flex-col gap-3">
+						<h2 className="card-label m-0">Consigli</h2>
+						<ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+							{advice.map((item) => {
+								const warning = item.severity === 'warning';
+								const Icon = warning ? AlertTriangle : Info;
+								return (
+									<li key={item.id} className="flex items-start gap-3">
+										<Icon
+											className="mt-0.5 h-[18px] w-[18px] shrink-0"
+											style={{ color: warning ? 'var(--color-duet-orange-ink)' : 'var(--color-duet-accent-ink)' }}
+											aria-hidden="true"
+										/>
+										<p className="m-0 text-[15px] leading-relaxed" style={{ color: warning ? 'var(--color-duet-ink)' : 'var(--color-duet-ink-soft)' }}>
+											{item.text}
+										</p>
+									</li>
+								);
+							})}
 						</ul>
 					</div>
 				)}
-			</motion.section>
-
-			{tomorrow && (
-				<motion.section
-					initial={{ opacity: 0, y: 20 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.6, delay: 0.15 }}
-					className="glass p-5"
-					style={{ color: 'var(--color-duet-ink)' }}
-					aria-label="Domani"
-				>
-					<h3 className="card-label mb-3">Domani</h3>
-					<div className="flex items-center gap-3">
-						<span className="icon-chip h-[38px] w-[38px] shrink-0" aria-hidden="true">
-							<WeatherIcon
-								code={tomorrowCode ?? undefined}
-								className="h-5 w-5"
-								style={{ color: 'var(--color-duet-ink-soft)' }}
-							/>
-						</span>
-						<p className="text-sm leading-relaxed" style={{ color: 'var(--color-duet-ink-soft)' }}>{tomorrow}</p>
-					</div>
-				</motion.section>
-			)}
-		</div>
+			</div>
+		</section>
 	);
 }

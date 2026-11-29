@@ -12,6 +12,14 @@ interface SearchBarProps {
 	homeLocation?: SavedLocation | null;
 	onRemoveHome?: () => void;
 	onRemoveSaved?: (id: string) => void;
+	/**
+	 * Mostra casa e preferiti nel menu quando il campo è vuoto. Nella sezione
+	 * «Località» i luoghi salvati hanno già il loro elenco sotto il campo:
+	 * ripeterli nel menu li mostrerebbe due volte, uno sopra l'altro.
+	 */
+	showSaved?: boolean;
+	/** Testo segnaposto; quello di default è anche l'ancora dei test E2E. */
+	placeholder?: string;
 }
 
 interface GeoResult {
@@ -23,7 +31,7 @@ interface GeoResult {
 }
 
 // Reverse geocoding to get a place name from coordinates
-async function reverseGeocode(lat: number, lon: number): Promise<string> {
+export async function reverseGeocode(lat: number, lon: number): Promise<string> {
 	try {
 		const res = await fetch(
 			`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=1`,
@@ -62,7 +70,9 @@ async function searchLocation(query: string): Promise<GeoResult[]> {
 	}));
 }
 
-export default function SearchBar({ onLocationSelect, isLoading, savedLocations = [], homeLocation, onRemoveHome, onRemoveSaved }: SearchBarProps) {
+export default function SearchBar({ onLocationSelect, isLoading, savedLocations: savedProp = [], homeLocation: homeProp, onRemoveHome, onRemoveSaved, showSaved = true, placeholder = 'Cerca una località...' }: SearchBarProps) {
+	const savedLocations = showSaved ? savedProp : [];
+	const homeLocation = showSaved ? homeProp : null;
 	const [query, setQuery] = useState('');
 	const [results, setResults] = useState<GeoResult[]>([]);
 	const [showResults, setShowResults] = useState(false);
@@ -132,8 +142,8 @@ export default function SearchBar({ onLocationSelect, isLoading, savedLocations 
 
 	return (
 		<div ref={containerRef} className="relative w-full">
-			{/* Campo di ricerca a tutta larghezza, bordato: sul blu notte un campo
-			    senza bordo si confonderebbe con l'intestazione. Anello d'accento al focus. */}
+			{/* Campo bordato con anello d'accento al focus: sul grigio di sistema
+			    un campo bianco senza bordo si confonderebbe con le schede. */}
 			<div
 				className="dt-input flex items-center gap-2.5 h-11 px-3.5 rounded-xl"
 				style={{ background: 'var(--color-duet-surface)', border: '1px solid var(--color-duet-border-strong)' }}
@@ -146,8 +156,9 @@ export default function SearchBar({ onLocationSelect, isLoading, savedLocations 
 					value={query}
 					onChange={(e) => handleSearch(e.target.value)}
 					onFocus={() => setShowResults(true)}
-					placeholder="Cerca una località..."
-					className="flex-1 bg-transparent outline-none text-[15px]"
+					placeholder={placeholder}
+					aria-label="Cerca una località"
+					className="min-w-0 flex-1 bg-transparent outline-none text-[15px]"
 					style={{ color: 'var(--color-duet-ink)' }}
 				/>
 				{query && (
@@ -156,6 +167,7 @@ export default function SearchBar({ onLocationSelect, isLoading, savedLocations 
 						className="dt-icon-btn p-1 rounded-full transition-colors"
 						style={{ color: 'var(--color-duet-faint)' }}
 						title="Cancella ricerca"
+						aria-label="Cancella ricerca"
 					>
 						<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 							<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -168,6 +180,7 @@ export default function SearchBar({ onLocationSelect, isLoading, savedLocations 
 					className="dt-icon-btn p-1.5 rounded-lg transition-colors disabled:opacity-50"
 					style={{ color: 'var(--color-duet-muted)' }}
 					title="Usa la tua posizione"
+					aria-label="Usa la tua posizione"
 				>
 					{geoLoading ? (
 						<svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">

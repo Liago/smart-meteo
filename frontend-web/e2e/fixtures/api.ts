@@ -346,22 +346,24 @@ export async function startAsNewVisitor(page: Page) {
 }
 
 /**
- * Apre una sezione della dashboard.
+ * Apre una sezione dalla navigazione.
  *
- * Dal riordino della dashboard solo la zona a colpo d'occhio — allerte,
- * condizioni attuali, nowcast — sta fuori dalle sezioni: le ore, i giorni, gli
- * approfondimenti e le fonti vivono ciascuno dietro la sua linguetta. Gli
- * scenari che verificano uno di quei contenuti devono quindi aprirlo, come
- * farebbe una persona.
- *
- * Il nome è cercato come prefisso perché la linguetta porta anche un contatore
- * («Settimana 6»), che cambia con la risposta del mock.
+ * Dal revamp 2026-11 le sezioni sono voci della barra laterale (desktop) o
+ * della barra dei tab (telefono), cioè link con `aria-current="page"` e non
+ * più linguette. Solo una delle due barre è visibile per viewport, e Fonti su
+ * telefono sta nell'intestazione: si prende il primo link visibile che
+ * comincia con l'etichetta.
  */
 export async function openSection(
 	page: Page,
-	label: 'Oggi' | 'Settimana' | 'Per te' | 'Fonti'
+	label: 'Oggi' | 'Settimana' | 'Per te' | 'Località' | 'Fonti'
 ) {
-	await page.getByRole('tab', { name: new RegExp(`^${label}`) }).click();
+	await sectionLink(page, label).click();
+}
+
+/** Il link di navigazione visibile di una sezione. */
+export function sectionLink(page: Page, label: string) {
+	return page.getByRole('link', { name: new RegExp(`^${label}`) }).filter({ visible: true }).first();
 }
 
 /**

@@ -1,5 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { dashboardReady, mockApi, openSection, seedHomeLocation, startAsNewVisitor } from './fixtures/api';
+import { dashboardReady, mockApi, openSection, sectionLink, seedHomeLocation, startAsNewVisitor } from './fixtures/api';
+import type { Page } from '@playwright/test';
+
+/**
+ * Dalla Settimana al dettaglio orario: si sceglie il giorno piovoso (il terzo
+ * della fixture, 80%) e si apre «Ora per ora». Prima la cella pioggia apriva
+ * il modale da sola; ora la riga sceglie il giorno e il dettaglio sta accanto.
+ */
+async function apriDettaglioDaSettimana(page: Page) {
+	await openSection(page, 'Settimana');
+	await expect(page.getByRole('region', { name: 'Prossimi giorni' })).toBeVisible();
+	await page.getByRole('region', { name: 'Prossimi giorni' }).getByText('80%').first().click();
+	await page.getByRole('button', { name: /Ora per ora/ }).click();
+}
 
 /**
  * Dashboard: quello che l'utente vede al primo caricamento.
@@ -49,18 +62,17 @@ test('mostra i sette giorni di previsione', async ({ page }) => {
 	await page.goto('/');
 	await openSection(page, 'Settimana');
 
-	await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
+	await expect(page.getByRole('region', { name: 'Prossimi giorni' })).toBeVisible();
 });
 
-test('mostra il sole, il vento e i dati lunari', async ({ page }) => {
+test('mostra il sole, la pressione e i dati lunari', async ({ page }) => {
 	await mockApi(page);
 	await page.goto('/');
 
-	await expect(page.getByText('Sole & Vento')).toBeVisible();
-	await expect(page.getByText('Barometro')).toBeVisible();
+	await expect(page.getByText('Sole e luna')).toBeVisible();
+	await expect(page.getByText('Pressione')).toBeVisible();
 	// I dati lunari sono arrivati sul web nella Fase 6A: prima li mostrava solo iOS.
-	await expect(page.getByText('Illuminata')).toBeVisible();
-	await expect(page.getByText('72%')).toBeVisible();
+	await expect(page.getByText('Illuminata al 72%')).toBeVisible();
 });
 
 test('quando l API risponde con un errore mostra il fallback e non una pagina bianca', async ({ page }) => {
@@ -168,7 +180,9 @@ test.describe('pollini', () => {
 		await mockApi(page, { withoutPollen: true });
 		await page.goto('/');
 		await openSection(page, 'Per te');
-		await expect(page.getByText('Pollini')).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: 'Pollini' })).toHaveCount(0);
+		// L'assenza è dichiarata, non silenziosa: chi cerca i pollini sa perché non ci sono.
+		await expect(page.getByText(/Pollini: fuori stagione/)).toBeVisible();
 	});
 });
 
@@ -442,11 +456,7 @@ test.describe('dettaglio orario', () => {
 	test('un click su una cella di pioggia apre il modale con il selettore di metrica', async ({ page }) => {
 		await mockApi(page);
 		await page.goto('/');
-		await openSection(page, 'Settimana');
-
-		await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
-		// Il terzo giorno della fixture è quello piovoso (80%, 8.4 mm).
-		await page.getByText('80%').first().click();
+		await apriDettaglioDaSettimana(page);
 
 		await expect(page.getByRole('dialog')).toBeVisible();
 
@@ -460,10 +470,7 @@ test.describe('dettaglio orario', () => {
 	test('la metrica temporali mostra indice, CAPE e probabilità di tuono', async ({ page }) => {
 		await mockApi(page);
 		await page.goto('/');
-		await openSection(page, 'Settimana');
-
-		await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
-		await page.getByText('80%').first().click();
+		await apriDettaglioDaSettimana(page);
 		await expect(page.getByRole('dialog')).toBeVisible();
 
 		const selettore = page.getByRole('dialog').getByRole('button', { expanded: false }).first();
@@ -479,10 +486,7 @@ test.describe('dettaglio orario', () => {
 		// Uno zero direbbe «nessun temporale», la verità è «non lo sappiamo».
 		await mockApi(page, { withoutStorm: true });
 		await page.goto('/');
-		await openSection(page, 'Settimana');
-
-		await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
-		await page.getByText('80%').first().click();
+		await apriDettaglioDaSettimana(page);
 
 		const selettore = page.getByRole('dialog').getByRole('button', { expanded: false }).first();
 		await selettore.click();
@@ -494,10 +498,7 @@ test.describe('dettaglio orario', () => {
 	test('il modale si chiude con Escape', async ({ page }) => {
 		await mockApi(page);
 		await page.goto('/');
-		await openSection(page, 'Settimana');
-
-		await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
-		await page.getByText('80%').first().click();
+		await apriDettaglioDaSettimana(page);
 		await expect(page.getByRole('dialog')).toBeVisible();
 
 		await page.keyboard.press('Escape');
@@ -552,18 +553,18 @@ test.describe('sezioni della dashboard', () => {
 		await mockApi(page, { rainStartsInMinutes: 12 });
 		await page.goto('/');
 
-		await expect(page.getByText('Percepita: 25°C')).toBeVisible();
+		await expect(page.getByText(/Percepita 25°/)).toBeVisible();
 		await expect(page.getByText(/Inizia fra 1[12] minuti/)).toBeVisible();
-		await expect(page.getByText('Sole & Vento')).toBeVisible();
+		await expect(page.getByText('Sole e luna')).toBeVisible();
 	});
 
 	test('all arrivo si apre Oggi e le altre sezioni restano chiuse', async ({ page }) => {
 		await mockApi(page);
 		await page.goto('/');
 
-		await expect(page.getByRole('tab', { name: /^Oggi/ })).toHaveAttribute('aria-selected', 'true');
-		await expect(page.getByText('Andamento orario')).toBeVisible();
-		await expect(page.getByText('Prossimi 6 giorni')).toHaveCount(0);
+		await expect(sectionLink(page, 'Oggi')).toHaveAttribute('aria-current', 'page');
+		await expect(page.getByText('Prossime 12 ore')).toBeVisible();
+		await expect(page.getByRole('region', { name: 'Prossimi giorni' })).toHaveCount(0);
 		await expect(page.getByText('Fonti contribuenti')).toHaveCount(0);
 	});
 
@@ -577,7 +578,7 @@ test.describe('sezioni della dashboard', () => {
 		await expect(page).toHaveURL(/#perte$/);
 
 		await page.reload();
-		await expect(page.getByRole('tab', { name: /^Per te/ })).toHaveAttribute('aria-selected', 'true');
+		await expect(sectionLink(page, 'Per te')).toHaveAttribute('aria-current', 'page');
 	});
 
 	test('un ancora verso una sezione che la località non ha ricade su Oggi', async ({ page }) => {
@@ -586,35 +587,37 @@ test.describe('sezioni della dashboard', () => {
 		await mockApi(page);
 		await page.goto('/#inventata');
 
-		await expect(page.getByRole('tab', { name: /^Oggi/ })).toHaveAttribute('aria-selected', 'true');
-		await expect(page.getByText('Andamento orario')).toBeVisible();
+		await expect(sectionLink(page, 'Oggi')).toHaveAttribute('aria-current', 'page');
+		await expect(page.getByText('Prossime 12 ore')).toBeVisible();
 	});
 
-	test('le frecce della tastiera scorrono le sezioni', async ({ page }) => {
-		// Nel pattern tablist ci si sposta con le frecce: senza, arrivare al
-		// contenuto da tastiera costerebbe un Tab per ogni linguetta.
+	test('da tastiera una voce si apre con Invio', async ({ page }) => {
+		// Le sezioni sono link: si raggiungono con Tab e si aprono con Invio,
+		// come qualunque altro link della pagina.
 		await mockApi(page);
 		await page.goto('/');
 
-		await page.getByRole('tab', { name: /^Oggi/ }).focus();
-		await page.keyboard.press('ArrowRight');
+		await sectionLink(page, 'Settimana').focus();
+		await page.keyboard.press('Enter');
 
-		await expect(page.getByRole('tab', { name: /^Settimana/ })).toHaveAttribute('aria-selected', 'true');
-		await expect(page.getByText('Prossimi 6 giorni')).toBeVisible();
+		await expect(sectionLink(page, 'Settimana')).toHaveAttribute('aria-current', 'page');
+		await expect(page.getByRole('region', { name: 'Prossimi giorni' })).toBeVisible();
 	});
 
-	test('il contatore della linguetta dice quante schede ci sono davvero', async ({ page }) => {
+	test('il contatore della voce dice quante schede ci sono davvero', async ({ page }, testInfo) => {
 		// Se il contatore e la griglia divergessero, il badge prometterebbe
 		// schede che poi non ci sono.
 		await mockApi(page);
 		await page.goto('/');
 
-		const perTe = page.getByRole('tab', { name: /^Per te/ });
+		const perTe = sectionLink(page, 'Per te');
 		await perTe.click();
 
 		// Milano di settembre: aria, pollini, orto, fotovoltaico, cielo e
 		// attività. Niente neve, niente mare.
-		await expect(perTe).toContainText('6');
+		// Il contatore sta nella barra laterale; la barra dei tab del telefono,
+		// come quella di iOS, porta solo icona ed etichetta.
+		if (testInfo.project.name !== 'mobile') await expect(perTe).toContainText('6');
 		await expect(page.locator('#dashboard-panel-perte h3')).toHaveCount(6);
 	});
 });

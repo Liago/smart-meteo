@@ -500,6 +500,8 @@ export interface NarrativePart {
 	id: DayPartId;
 	label: string;
 	icon: string;
+	/** Codice condizione della fascia, per disegnarne l'icona invece dell'emoji. */
+	code: string | number | null;
 	sentence: string;
 	/** Fascia già trascorsa: il componente la mostra attenuata. */
 	isPast: boolean;
@@ -553,6 +555,7 @@ export function buildDayNarrative(input: {
 			id: part.id,
 			label: part.label,
 			icon: getWMOWeatherInfo(part.code ?? 'unknown').icon,
+			code: part.code ?? null,
 			sentence: showsSunset
 				? `${buildPartSentence(part)} Tramonto alle ${sunset}.`
 				: buildPartSentence(part),

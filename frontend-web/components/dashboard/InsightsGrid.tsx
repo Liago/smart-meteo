@@ -44,11 +44,38 @@ export default function InsightsGrid({ data }: InsightsGridProps) {
 
 	const ordered = rankInsights(data);
 
+	/*
+	  Le schede che oggi non ci sono, dette per nome: senza, chi cerca il mare
+	  a Milano non sa se manca il dato o se ha sbagliato posto. La neve non si
+	  elenca — il backend la manda solo quando c'è qualcosa da dire, quindi la
+	  sua assenza è il caso normale per otto mesi l'anno.
+	*/
+	const missing: string[] = [];
+	if (!data.sea) missing.push('Mare: località nell’entroterra');
+	if (!data.pollen || data.pollen.length === 0) missing.push('Pollini: fuori stagione o fuori copertura');
+
 	return (
-		<div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
-			{ordered.map((card) => (
-				<div key={card.id}>{panels[card.id]}</div>
-			))}
+		<div className="flex flex-col gap-5">
+			<div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+				{ordered.map((card, index) => (
+					// La prima è la più urgente: occupa la riga intera, così la
+					// classifica si vede anche senza leggere i titoli.
+					<div key={card.id} className={index === 0 && ordered.length > 1 ? 'md:col-span-2 xl:col-span-3' : undefined}>
+						{panels[card.id]}
+					</div>
+				))}
+			</div>
+			{missing.length > 0 && (
+				<p
+					className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl px-4 py-3 text-sm"
+					style={{ border: '1px dashed var(--color-duet-border-strong)', color: 'var(--color-duet-muted)' }}
+				>
+					<strong className="font-semibold" style={{ color: 'var(--color-duet-ink)' }}>Oggi senza dati</strong>
+					{missing.map((m) => (
+						<span key={m}>{m}</span>
+					))}
+				</p>
+			)}
 		</div>
 	);
 }

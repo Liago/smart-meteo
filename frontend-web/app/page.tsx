@@ -1,64 +1,41 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ChevronDown, ChevronRight, Home as HomeIcon, Layers, Star } from 'lucide-react';
 import SearchBar from '@/components/SearchBar';
-import CurrentWeather from '@/components/CurrentWeather';
 import DayNarrative from '@/components/DayNarrative';
-import ForecastDetails from '@/components/ForecastDetails';
+import WeekView from '@/components/WeekView';
 import HourlyForecast from '@/components/HourlyForecast';
-import SunWindCard from '@/components/SunWindCard';
-import MoonCard, { formatMoonTime } from '@/components/MoonCard';
 import NextHourPrecipitation from '@/components/NextHourPrecipitation';
 import InsightsGrid from '@/components/dashboard/InsightsGrid';
 import SourcesIndicator from '@/components/SourcesIndicator';
 import SkeletonLoader from '@/components/SkeletonLoader';
 import ErrorFallback from '@/components/ErrorFallback';
 import AuthButton from '@/components/AuthButton';
-import WeatherAlerts, { AlertBadge } from '@/components/WeatherAlerts';
-import WeatherIllustration from '@/components/WeatherIllustration';
+import WeatherAlerts from '@/components/WeatherAlerts';
 import HourlyDetail from '@/components/HourlyDetail';
+import LocationsPanel from '@/components/LocationsPanel';
+import TodayHero from '@/components/today/TodayHero';
+import ConditionTiles from '@/components/today/ConditionTiles';
+import SunMoonCard from '@/components/today/SunMoonCard';
+import ReliabilityCard from '@/components/today/ReliabilityCard';
+import AppShell from '@/components/shell/AppShell';
+import BrandMark from '@/components/shell/BrandMark';
 import Modal from '@/components/ui/Modal';
 import MetricSelect from '@/components/ui/MetricSelect';
-import SegmentedTabs from '@/components/ui/SegmentedTabs';
 import AppVersion from '@/components/AppVersion';
 import type { MetricId } from '@/lib/metrics';
-import { availableTabs } from '@/lib/dashboard';
+import { NO_DATA_TABS, availableTabs, weekDays, type TabId } from '@/lib/dashboard';
+import { buildDayNarrative } from '@/lib/narrative';
 import { useDashboardTab } from '@/lib/useDashboardTab';
 import { useForecast, useAlerts } from '@/lib/hooks';
 import type { AstronomyData, WeatherAlert } from '@/lib/types';
 import { useLocations } from '@/lib/useLocations';
 
 /**
- * Altezza dell'intestazione appiccicata in cima.
- *
- * Serve a dare alla barra delle sezioni il suo `top`: senza, si fermerebbe a
- * zero e finirebbe *sotto* l'intestazione, invisibile proprio quando serve. Non
- * è una costante perché l'intestazione ha due righe (azioni e ricerca) la cui
- * altezza dipende dalla larghezza: sotto `sm` l'email sparisce, i bottoni no.
- */
-function useHeaderHeight(ref: React.RefObject<HTMLElement | null>): number {
-	const [height, setHeight] = useState(112);
-
-	useEffect(() => {
-		const el = ref.current;
-		if (!el) return;
-		const measure = () => setHeight(el.getBoundingClientRect().height);
-		measure();
-		// jsdom non implementa ResizeObserver: la misura iniziale basta, e i
-		// test non hanno un viewport che cambia.
-		if (typeof ResizeObserver === 'undefined') return;
-		const observer = new ResizeObserver(measure);
-		observer.observe(el);
-		return () => observer.disconnect();
-	}, [ref]);
-
-	return height;
-}
-
-/**
  * Giorno o notte adesso, dagli orari di alba e tramonto della risposta.
- * Senza astronomia si ricade sull'ora del browser dentro `CurrentWeather`.
+ * Senza astronomia si ricade sull'ora del browser dentro `TodayHero`.
  */
 function isDaytime(astronomy?: AstronomyData): boolean | undefined {
 	if (!astronomy?.sunrise || !astronomy?.sunset) return undefined;
@@ -69,25 +46,28 @@ function isDaytime(astronomy?: AstronomyData): boolean | undefined {
 	return now >= sunrise && now < sunset;
 }
 
-/** Le severità che non si nascondono mai dietro il badge. */
-const URGENT_SEVERITIES = new Set(['extreme', 'severe']);
+/** Titolo e sottotitolo delle sezioni che non sono «Oggi». */
+const SECTION_COPY: Partial<Record<TabId, { title: string; lead: string }>> = {
+	settimana: { title: 'Settimana', lead: 'Le barre usano la scala della settimana: si confrontano i giorni a colpo d’occhio.' },
+	perte: { title: 'Per te', lead: 'In ordine di quanto contano oggi, non in un ordine fisso.' },
+	localita: { title: 'Località', lead: 'Cerca un luogo o torna a uno che hai salvato.' },
+	fonti: { title: 'Fonti', lead: 'La previsione è la media pesata delle fonti attive: chi ha sbagliato di più negli ultimi 30 giorni conta meno.' },
+};
+
+interface DetailState {
+	date: string;
+	metric: MetricId;
+}
 
 export default function Home() {
-	const [coords, setCoords] = useState<{ lat: number; lon: number } | null>(null);
-	const [locationName, setLocationName] = useState('');
-	/** Data (YYYY-MM-DD) aperta nel dettaglio orario; null = modale chiuso. */
-	const [precipDate, setPrecipDate] = useState<string | null>(null);
-	/** Metrica mostrata nel modale. Gli entry point sono sulla pioggia, quindi si parte da lì. */
-	const [metric, setMetric] = useState<MetricId>('precipitation');
-	/** Elenco completo delle allerte aperto dal badge dell'intestazione. */
-	const [alertsOpen, setAlertsOpen] = useState(false);
-	const headerRef = useRef<HTMLElement>(null);
-	const headerHeight = useHeaderHeight(headerRef);
-
-	const { data, error, isLoading, mutate } = useForecast(
-		coords?.lat ?? null,
-		coords?.lon ?? null
-	);
+	/**
+	 * Il luogo scelto in questa visita. Finché non se ne sceglie uno vale la
+	 * località di casa: è un valore derivato, non copiato in uno stato da un
+	 * effetto — così non c'è un primo render vuoto prima che «casa» arrivi.
+	 */
+	const [selected, setSelected] = useState<{ lat: number; lon: number; name: string } | null>(null);
+	/** Dettaglio orario aperto: giorno (YYYY-MM-DD) e metrica. Null = chiuso. */
+	const [detail, setDetail] = useState<DetailState | null>(null);
 
 	const {
 		homeLocation,
@@ -98,53 +78,60 @@ export default function Home() {
 		removeSavedLocation,
 		isSaved,
 		isHome,
-		isLoaded
 	} = useLocations();
 
-	// Auto-load home location on startup
-	useEffect(() => {
-		if (isLoaded && !coords && homeLocation) {
-			setCoords({ lat: homeLocation.lat, lon: homeLocation.lon });
-			setLocationName(homeLocation.name);
-		}
-	}, [isLoaded, homeLocation, coords]);
+	const place = selected ?? (homeLocation ? { lat: homeLocation.lat, lon: homeLocation.lon, name: homeLocation.name } : null);
+	const coords = place ? { lat: place.lat, lon: place.lon } : null;
+	const locationName = place?.name ?? '';
+
+	/*
+	  Le sezioni dipendono dalla risposta: una località di montagna ha la
+	  scheda neve e non quella mare. Memoizzate sull'oggetto della risposta,
+	  altrimenti ogni render ne creerebbe una lista nuova.
+	*/
+	const { data, error, isLoading, mutate } = useForecast(coords?.lat ?? null, coords?.lon ?? null);
+
+	const tabs = useMemo(() => (data ? availableTabs(data) : NO_DATA_TABS), [data]);
+	const [tab, setTab] = useDashboardTab(tabs);
 
 	const handleLocationSelect = (lat: number, lon: number, name: string) => {
-		setCoords({ lat, lon });
-		setLocationName(name);
+		setSelected({ lat, lon, name });
+		// Scelto un luogo dalla sezione Località si torna a Oggi, come su iOS.
+		if (tab === 'localita') setTab('oggi');
 	};
 
 	const currentIsHome = coords ? isHome(coords.lat, coords.lon) : false;
 	const currentIsSaved = coords ? isSaved(coords.lat, coords.lon) : false;
 
 	const handleToggleHome = () => {
-		if (!coords) return;
+		if (!place) return;
 		if (currentIsHome) {
+			// Togliendo «casa» al luogo in vista lo si tiene comunque a schermo:
+			// senza, la vista ricadrebbe sul benvenuto.
+			setSelected(place);
 			removeHomeLocation();
-		} else {
-			saveHomeLocation({ id: `${coords.lat}-${coords.lon}`, name: locationName, lat: coords.lat, lon: coords.lon });
-		}
+		} else saveHomeLocation({ id: `${place.lat}-${place.lon}`, name: place.name, lat: place.lat, lon: place.lon });
 	};
 
 	const handleToggleSave = () => {
 		if (!coords) return;
 		if (currentIsSaved) {
-			const loc = savedLocations.find(l => l.lat === coords.lat && l.lon === coords.lon);
+			const loc = savedLocations.find((l) => l.lat === coords.lat && l.lon === coords.lon);
 			if (loc) removeSavedLocation(loc.id);
 		} else {
 			addSavedLocation({ id: `${coords.lat}-${coords.lon}`, name: locationName, lat: coords.lat, lon: coords.lon });
 		}
 	};
 
-	// Fetch allerte dal database (indipendente dal forecast)
+	// Allerte dal database, indipendenti dalla previsione
 	const { data: alertsData } = useAlerts(coords?.lat ?? null, coords?.lon ?? null);
 
-	// Merge allerte dal forecast + dal database, deduplicando per id
+	// Unione delle allerte della previsione e del database, senza doppioni
 	const allAlerts: WeatherAlert[] = (() => {
 		const merged = new Map<string, WeatherAlert>();
-		for (const a of (data?.alerts || [])) merged.set(a.id, a);
-		for (const a of (alertsData?.alerts || [])) {
-			// Le allerte dal DB hanno un formato diverso, mappiamo
+		for (const a of data?.alerts || []) merged.set(a.id, a);
+		for (const a of alertsData?.alerts || []) {
+			// Le allerte dal DB hanno un formato diverso, le si riporta al tipo comune
 			const dbAlert = a as WeatherAlert & Record<string, unknown>;
 			const key = (dbAlert.external_alert_id as string) || dbAlert.id;
 			if (!merged.has(key)) {
@@ -157,291 +144,279 @@ export default function Home() {
 				});
 			}
 		}
-		return Array.from(merged.values()).filter(
-			a => !a.expireTime || new Date(a.expireTime) > new Date()
-		);
+		return Array.from(merged.values()).filter((a) => !a.expireTime || new Date(a.expireTime) > new Date());
 	})();
 
-	/*
-	  Le allerte stanno dietro il badge dell'intestazione, come nel design: nove
-	  bollettini gialli in cima alla pagina spingerebbero il meteo sotto la
-	  piega. Con una eccezione che non si discute: le severe e le estreme si
-	  vedono sempre, senza clic — un'allerta arancione per temporali forti è
-	  esattamente la cosa che non deve costare un gesto per essere scoperta.
-	*/
-	const shownAlerts = alertsOpen ? allAlerts : allAlerts.filter(a => URGENT_SEVERITIES.has(a.severity));
-
-	/*
-	  Le sezioni dipendono dalla risposta: una località di montagna ha la
-	  scheda neve e non quella mare, una senza dati agronomici può non avere
-	  affatto «Per te». Memoizzate sull'oggetto della risposta, altrimenti ogni
-	  render ne creerebbe una lista nuova e l'effetto che sorveglia la sezione
-	  scomparsa girerebbe a vuoto ad ogni battito.
-	*/
-	const tabs = useMemo(() => (data ? availableTabs(data) : []), [data]);
-	const [tab, setTab] = useDashboardTab(tabs);
-
-	// Stessa condizione con cui `MoonCard` decide di comparire: serve qui per
-	// non lasciare una colonna vuota accanto a «Sole & Vento».
-	const hasMoon = !!data && (
-		formatMoonTime(data.astronomy?.moonrise) != null ||
-		formatMoonTime(data.astronomy?.moonset) != null ||
-		data.astronomy?.moon_illumination != null
+	const todayKey = new Date().toLocaleDateString('sv-SE');
+	const today = data ? weekDays(data.daily).find((d) => d.date.slice(0, 10) === todayKey) : undefined;
+	const narrative = useMemo(
+		() => (data ? buildDayNarrative({ current: data.current, hourly: data.hourly, daily: data.daily, astronomy: data.astronomy }) : null),
+		[data]
 	);
 
-	// 36 px sotto `sm`: a 390 px di larghezza logo, badge, tre icone e il
-	// bottone di accesso stanno su una riga sola solo così.
-	const iconButton = 'dt-icon-btn inline-flex h-9 w-9 items-center justify-center rounded-full disabled:opacity-40 sm:h-10 sm:w-10';
+	const openDetail = (date: string, metric: MetricId = 'precipitation') => setDetail({ date, metric });
+
+	const updatedAt = data
+		? new Date(data.generated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+		: null;
+	const section = SECTION_COPY[tab];
+	const iconButton = 'dt-icon-btn inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-40';
+	const iconButtonStyle = { background: 'var(--color-duet-surface)', boxShadow: 'var(--shadow-card)' };
 
 	return (
-		<div className="min-h-screen">
-			<header
-				ref={headerRef}
-				className="sticky top-0 z-10 px-4 pb-3 pt-3 sm:px-7"
-				style={{
-					background: 'var(--color-material-thick)',
-					backdropFilter: 'blur(20px) saturate(160%)',
-					WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-					borderBottom: '1px solid var(--color-duet-border)',
-				}}
-			>
-				<div className="mx-auto flex max-w-[1320px] flex-col gap-3">
-					<div className="flex items-center gap-3">
-						<Link href="/" className="flex shrink-0 items-center gap-2.5" style={{ color: 'var(--color-duet-ink)' }}>
-							<span
-								className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] shadow-sm"
-								style={{ background: 'linear-gradient(135deg, #60a5fa, #1d4ed8)' }}
-							>
-								<WeatherIllustration condition="cloudy" isDay className="h-7 w-7" />
-							</span>
-							{/* Sotto i 420 px il nome lascia il posto alle azioni: il logo resta */}
-							<span className="hig-headline tracking-tight max-[420px]:sr-only">Smart Meteo</span>
-						</Link>
-
-						<div className="ml-auto flex items-center gap-0.5 sm:gap-1.5">
-							{allAlerts.length > 0 && (
-								<AlertBadge
-									count={allAlerts.length}
-									expanded={alertsOpen}
-									onClick={() => setAlertsOpen(open => !open)}
-								/>
+		<AppShell tabs={tabs} active={tab} onSelect={setTab}>
+			<main className="mx-auto flex w-full max-w-[1160px] flex-col gap-6 px-4 pb-12 pt-5 sm:px-8 sm:pt-7 lg:gap-7 lg:px-12">
+				<header className="flex flex-wrap items-center gap-x-4 gap-y-3">
+					<div className="order-1 flex min-w-0 flex-1 items-center gap-3">
+						<div className="flex min-w-0 flex-col">
+							<h1 className="m-0 min-w-0 text-[26px] font-bold leading-tight tracking-tight sm:text-[30px]">
+								<a
+									href="#localita"
+									onClick={(e) => {
+										e.preventDefault();
+										setTab('localita');
+									}}
+									className="inline-flex min-h-11 max-w-full items-center gap-2 no-underline"
+									style={{ color: 'var(--color-duet-ink)' }}
+									aria-label={locationName ? `${locationName}, cambia località` : 'Scegli una località'}
+								>
+									{currentIsHome && <HomeIcon className="h-5 w-5 shrink-0" fill="currentColor" aria-hidden="true" />}
+									<span className="truncate">{locationName || 'Smart Meteo'}</span>
+									<ChevronDown className="h-4 w-4 shrink-0" style={{ color: 'var(--color-duet-muted)' }} aria-hidden="true" />
+								</a>
+							</h1>
+							{data && updatedAt && (
+								<span className="text-sm" style={{ color: 'var(--color-duet-muted)' }}>
+									Aggiornato alle {updatedAt} · {data.sources_used.length} fonti
+								</span>
 							)}
-
-							<button
-								onClick={handleToggleHome}
-								disabled={!coords}
-								className={iconButton}
-								style={{
-									color: currentIsHome ? 'var(--color-duet-accent-ink)' : 'var(--color-duet-muted)',
-									background: currentIsHome ? 'rgba(59, 130, 246, 0.24)' : 'transparent',
-								}}
-								title={currentIsHome ? 'Rimuovi da Home' : 'Imposta come Home'}
-								aria-pressed={currentIsHome}
-							>
-								<svg width="19" height="19" viewBox="0 0 24 24" fill={currentIsHome ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-									<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5z" />
-								</svg>
-							</button>
-							<button
-								onClick={handleToggleSave}
-								disabled={!coords}
-								className={iconButton}
-								style={{
-									color: currentIsSaved ? 'var(--color-duet-accent-ink)' : 'var(--color-duet-muted)',
-									background: currentIsSaved ? 'rgba(59, 130, 246, 0.24)' : 'transparent',
-								}}
-								title={currentIsSaved ? 'Rimuovi dai preferiti' : 'Salva nei preferiti'}
-								aria-pressed={currentIsSaved}
-							>
-								<svg width="19" height="19" viewBox="0 0 24 24" fill={currentIsSaved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-									<path d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-								</svg>
-							</button>
-							<Link
-								href="/sources"
-								className={iconButton}
-								style={{ color: 'var(--color-duet-muted)' }}
-								title="Gestione fonti"
-							>
-								<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-									<path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-									<path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-								</svg>
-							</Link>
-							<span className="ml-1">
-								<AuthButton />
-							</span>
 						</div>
 					</div>
 
-					<SearchBar
-						onLocationSelect={handleLocationSelect}
-						isLoading={isLoading}
-						savedLocations={savedLocations}
-						homeLocation={homeLocation}
-						onRemoveHome={removeHomeLocation}
-						onRemoveSaved={removeSavedLocation}
-					/>
-				</div>
-			</header>
 
-			<main className="mx-auto flex max-w-[1320px] flex-col gap-5 px-4 py-5 sm:px-7 sm:py-7">
-				{!coords && !data && (
-					<div className="glass p-10 text-center" style={{ color: 'var(--color-duet-ink)' }}>
-						<div
-							className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl"
-							style={{ background: 'linear-gradient(135deg, #60a5fa, #1d4ed8)' }}
+					<div className="order-2 flex shrink-0 items-center gap-2 lg:hidden">
+						{/* Su telefono la barra laterale non c'è: Fonti e account salgono qui */}
+						<a
+							href="#fonti"
+							onClick={(e) => {
+								e.preventDefault();
+								setTab('fonti');
+							}}
+							className={`${iconButton} lg:hidden`}
+							style={{ ...iconButtonStyle, color: tab === 'fonti' ? 'var(--color-duet-accent-ink)' : 'var(--color-duet-muted)' }}
+							aria-label="Fonti"
+							aria-current={tab === 'fonti' ? 'page' : undefined}
 						>
-							<WeatherIllustration condition="cloudy" isDay className="h-12 w-12" />
-						</div>
-						<h2 className="hig-title-2 mb-2">Benvenuto su Smart Meteo</h2>
-						<p className="hig-subhead mx-auto max-w-sm" style={{ color: 'var(--color-duet-muted)' }}>
-							Cerca una località o usa la geolocalizzazione per vedere le previsioni aggregate da 5 fonti meteo professionali.
-						</p>
+							<Layers className="h-[19px] w-[19px]" aria-hidden="true" />
+						</a>
+						<span className="lg:hidden">
+							<AuthButton variant="compact" />
+						</span>
+					</div>
+
+					<div className="order-3 flex w-full items-center gap-2 md:order-2 md:w-auto md:flex-none">
+						{tab !== 'localita' && (
+							<div className="min-w-0 flex-1 md:w-[360px] md:flex-none">
+								<SearchBar
+									onLocationSelect={handleLocationSelect}
+									isLoading={isLoading}
+									savedLocations={savedLocations}
+									homeLocation={homeLocation}
+									onRemoveHome={removeHomeLocation}
+									onRemoveSaved={removeSavedLocation}
+								/>
+							</div>
+						)}
+						<button
+							type="button"
+							onClick={handleToggleHome}
+							disabled={!coords}
+							className={iconButton}
+							style={{ ...iconButtonStyle, color: currentIsHome ? 'var(--color-duet-accent-ink)' : 'var(--color-duet-muted)' }}
+							title={currentIsHome ? 'Rimuovi da Home' : 'Imposta come Home'}
+							aria-label={currentIsHome ? 'Rimuovi da Home' : 'Imposta come Home'}
+							aria-pressed={currentIsHome}
+						>
+							<HomeIcon className="h-[19px] w-[19px]" fill={currentIsHome ? 'currentColor' : 'none'} aria-hidden="true" />
+						</button>
+						<button
+							type="button"
+							onClick={handleToggleSave}
+							disabled={!coords}
+							className={iconButton}
+							style={{ ...iconButtonStyle, color: currentIsSaved ? 'var(--color-duet-amber-strong)' : 'var(--color-duet-muted)' }}
+							title={currentIsSaved ? 'Rimuovi dai preferiti' : 'Salva nei preferiti'}
+							aria-label={currentIsSaved ? 'Rimuovi dai preferiti' : 'Salva nei preferiti'}
+							aria-pressed={currentIsSaved}
+						>
+							<Star className="h-[19px] w-[19px]" fill={currentIsSaved ? 'currentColor' : 'none'} aria-hidden="true" />
+						</button>
+					</div>
+				</header>
+
+				{section && (
+					<div className="flex flex-col gap-1">
+						<h2 className="m-0 text-[28px] font-bold tracking-tight">{section.title}</h2>
+						<p className="m-0 max-w-[70ch] text-[15px] leading-snug" style={{ color: 'var(--color-duet-muted)' }}>{section.lead}</p>
 					</div>
 				)}
 
-				{isLoading && <SkeletonLoader />}
-
-				{error && (
-					<ErrorFallback
-						message={error.message || 'Impossibile caricare le previsioni'}
-						onRetry={() => mutate()}
+				{tab === 'localita' && (
+					<LocationsPanel
+						current={coords}
+						homeLocation={homeLocation}
+						savedLocations={savedLocations}
+						onSelect={handleLocationSelect}
+						onSetHome={(loc) => saveHomeLocation(loc)}
+						onRemoveHome={removeHomeLocation}
+						onRemoveSaved={removeSavedLocation}
+						isLoading={isLoading}
 					/>
+				)}
+
+				{tab !== 'localita' && !coords && !data && (
+					<section className="glass flex flex-col items-center gap-4 px-6 py-12 text-center">
+						<BrandMark size={64} />
+						<h2 className="hig-title-2 m-0">Benvenuto su Smart Meteo</h2>
+						<p className="hig-subhead m-0 max-w-sm" style={{ color: 'var(--color-duet-muted)' }}>
+							Cerca una località qui sopra o usa la tua posizione: la previsione mette insieme più modelli e servizi meteo, pesati su quanto ci hanno preso davvero.
+						</p>
+						<a
+							href="#localita"
+							onClick={(e) => {
+								e.preventDefault();
+								setTab('localita');
+							}}
+							className="dt-primary inline-flex min-h-11 items-center gap-2 rounded-xl px-5 text-[15px] font-semibold no-underline"
+							style={{ background: 'var(--color-duet-accent)', color: 'var(--color-duet-surface)' }}
+						>
+							Scegli una località
+							<ChevronRight className="h-4 w-4" aria-hidden="true" />
+						</a>
+					</section>
+				)}
+
+				{tab !== 'localita' && isLoading && <SkeletonLoader />}
+
+				{tab !== 'localita' && error && (
+					<ErrorFallback message={error.message || 'Impossibile caricare le previsioni'} onRetry={() => mutate()} />
+				)}
+
+				{data && !isLoading && tab !== 'localita' && (
+					<div id={`dashboard-panel-${tab}`} className="flex flex-col gap-6 lg:gap-7">
+						{tab === 'oggi' && (
+							<>
+								<div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+									<TodayHero
+										current={data.current}
+										today={today}
+										tomorrow={narrative?.tomorrow}
+										tomorrowCode={narrative?.tomorrowCode}
+										isDay={isDaytime(data.astronomy)}
+										onOpenWeek={() => setTab('settimana')}
+									/>
+									{/*
+									  Allerte e pioggia al minuto accanto alla temperatura:
+									  se piove fra dodici minuti, o c'è un'allerta, non deve
+									  costare uno scorrimento saperlo. Tutte le allerte, non
+									  solo le severe: il revamp le toglie da dietro il badge.
+									*/}
+									<div className="flex min-w-0 flex-col gap-4">
+										{allAlerts.length > 0 && (
+											<div id="dashboard-alerts">
+												<WeatherAlerts alerts={allAlerts} />
+											</div>
+										)}
+										<NextHourPrecipitation data={data.forecastNextHour} />
+									</div>
+								</div>
+
+								{data.hourly && (
+									<HourlyForecast
+										hourly={data.hourly}
+										astronomy={data.astronomy}
+										onPrecipitationClick={(isoTime) => openDetail(isoTime.slice(0, 10))}
+										onOpenDetail={() => openDetail(todayKey)}
+									/>
+								)}
+
+								<ConditionTiles
+									current={data.current}
+									today={today}
+									onOpenMetric={data.hourly ? (metric) => openDetail(todayKey, metric) : undefined}
+								/>
+
+								<DayNarrative current={data.current} hourly={data.hourly} daily={data.daily} astronomy={data.astronomy} />
+
+								<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+									<SunMoonCard astronomy={data.astronomy} />
+									<ReliabilityCard
+										confidence={data.confidence}
+										sourcesCount={data.sources_used.length}
+										onOpen={() => setTab('fonti')}
+									/>
+								</div>
+							</>
+						)}
+
+						{tab === 'settimana' && (
+							<WeekView
+								daily={data.daily}
+								hourly={data.hourly}
+								astronomy={data.astronomy}
+								onOpenDetail={(date) => openDetail(date)}
+							/>
+						)}
+
+						{tab === 'perte' && <InsightsGrid data={data} />}
+
+						{tab === 'fonti' && (
+							<>
+								<SourcesIndicator sources={data.sources_used} confidence={data.confidence} />
+								<Link
+									href="/sources"
+									className="glass dt-card-link flex items-center gap-4 p-5 no-underline"
+									style={{ color: 'var(--color-duet-ink)' }}
+								>
+									<span
+										className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+										style={{ background: 'var(--color-duet-accent-soft)', color: 'var(--color-duet-accent-ink)' }}
+										aria-hidden="true"
+									>
+										<Layers className="h-[22px] w-[22px]" />
+									</span>
+									<span className="flex flex-1 flex-col gap-0.5">
+										<span className="text-[17px] font-semibold">Gestisci le fonti</span>
+										<span className="text-sm" style={{ color: 'var(--color-duet-muted)' }}>
+											Attiva o disattiva i singoli modelli e servizi. Serve l&apos;accesso.
+										</span>
+									</span>
+									<ChevronRight className="h-5 w-5 shrink-0" style={{ color: 'var(--color-duet-muted)' }} aria-hidden="true" />
+								</Link>
+							</>
+						)}
+					</div>
 				)}
 
 				{data && !isLoading && (
 					<>
-						{/*
-						  ZONA SEMPRE VISIBILE.
-
-						  Allerte urgenti, condizioni attuali e nowcast al minuto
-						  stanno fuori dalle sezioni perché sono la risposta a colpo
-						  d'occhio: se piove fra dodici minuti non deve costare un
-						  clic saperlo.
-						*/}
-						{shownAlerts.length > 0 && (
-							<div id="dashboard-alerts">
-								<WeatherAlerts alerts={shownAlerts} />
-							</div>
-						)}
-
-						<CurrentWeather
-							data={data.current}
-							locationName={locationName}
-							sourcesCount={data.sources_used.length}
-							isDay={isDaytime(data.astronomy)}
-						/>
-
-						<NextHourPrecipitation data={data.forecastNextHour} />
-
-						{/*
-						  BARRA DELLE SEZIONI.
-
-						  Appiccicata sotto l'intestazione, così restare orientati non
-						  richiede di risalire la pagina. Il `top` è misurato, non
-						  costante: l'intestazione ha due righe di altezza variabile.
-						*/}
-						<div
-							className="sticky z-[5] py-2"
-							style={{
-								top: headerHeight,
-								/*
-								  Lo sfondo deve arrivare ai bordi della finestra, o
-								  scorrendo si vedrebbero le schede passare negli
-								  spazi laterali: `main` però è centrato e largo al
-								  massimo 1320 px. L'ombra piatta estesa oltre il
-								  riquadro, ritagliata solo in verticale, allarga il
-								  fondo senza toccare il layout — un `100vw`
-								  comprenderebbe la barra di scorrimento e
-								  aggiungerebbe uno scorrimento orizzontale.
-								*/
-								background: 'var(--color-duet-bg)',
-								boxShadow: '0 0 0 100vmax var(--color-duet-bg)',
-								clipPath: 'inset(0 -100vmax)',
-							}}
-						>
-							<SegmentedTabs
-								items={tabs}
-								value={tab}
-								onChange={setTab}
-								idPrefix="dashboard"
-								aria-label="Sezioni della dashboard"
-							/>
-						</div>
-
-						<div
-							role="tabpanel"
-							id={`dashboard-panel-${tab}`}
-							aria-labelledby={`dashboard-tab-${tab}`}
-							tabIndex={-1}
-							className="flex flex-col gap-5"
-						>
-							{tab === 'oggi' && (
-								<>
-									<div className={`grid grid-cols-1 gap-5 ${hasMoon ? 'md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]' : ''}`}>
-										<SunWindCard astronomy={data.astronomy} current={data.current} />
-										<MoonCard astronomy={data.astronomy} />
-									</div>
-									<DayNarrative
-										current={data.current}
-										hourly={data.hourly}
-										daily={data.daily}
-										astronomy={data.astronomy}
-									/>
-									{data.hourly && (
-										<HourlyForecast
-											hourly={data.hourly}
-											astronomy={data.astronomy}
-											onPrecipitationClick={(isoTime) => setPrecipDate(isoTime.slice(0, 10))}
-										/>
-									)}
-								</>
-							)}
-
-							{tab === 'settimana' && (
-								<ForecastDetails
-									data={data.current}
-									daily={data.daily}
-									hourly={data.hourly}
-									astronomy={data.astronomy}
-									onPrecipitationClick={(date) => setPrecipDate(date)}
-								/>
-							)}
-
-							{tab === 'perte' && <InsightsGrid data={data} />}
-
-							{/*
-							  Le fonti contribuenti sono un dato diagnostico — quante
-							  fonti, quanto sono d'accordo — non una previsione: hanno
-							  una sezione loro.
-							*/}
-							{tab === 'fonti' && (
-								<SourcesIndicator sources={data.sources_used} confidence={data.confidence} />
-							)}
-						</div>
-
 						{/* Il modale vive in un portal su document.body: la posizione qui è indifferente */}
 						<Modal
-							isOpen={precipDate !== null}
-							onClose={() => {
-								setPrecipDate(null);
-								setMetric('precipitation');
-							}}
-							title={<MetricSelect value={metric} onChange={setMetric} />}
+							isOpen={detail !== null}
+							onClose={() => setDetail(null)}
+							title={
+								detail ? (
+									<MetricSelect value={detail.metric} onChange={(metric) => setDetail((d) => (d ? { ...d, metric } : d))} />
+								) : undefined
+							}
 						>
-							{data.hourly && precipDate && (
-								<HourlyDetail
-									hourly={data.hourly}
-									daily={data.daily}
-									initialDate={precipDate}
-									metric={metric}
-								/>
+							{data.hourly && detail && (
+								<HourlyDetail hourly={data.hourly} daily={data.daily} initialDate={detail.date} metric={detail.metric} />
 							)}
 						</Modal>
 
-						{/* Timestamp e versione: le due informazioni diagnostiche, insieme */}
-						<p className="text-center text-xs" style={{ color: 'var(--color-duet-muted)' }}>
+						{/* Orario e versione: le due informazioni diagnostiche, insieme */}
+						<p className="m-0 text-center text-xs" style={{ color: 'var(--color-duet-muted)' }}>
 							Aggiornato: {new Date(data.generated_at).toLocaleString('it-IT')}
 							{' - '}
 							<AppVersion />
@@ -449,6 +424,6 @@ export default function Home() {
 					</>
 				)}
 			</main>
-		</div>
+		</AppShell>
 	);
 }

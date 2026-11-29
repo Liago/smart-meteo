@@ -1,65 +1,84 @@
 @import "tailwindcss";
 
 /*
-  Design system: tema "Notte" (revamp 2026-10).
+  Design system: revamp «chiaro + scuro» (2026-11).
 
-  Un solo tema, scuro e blu notte, come da design di riferimento: la
-  dashboard non segue più `prefers-color-scheme`. I nomi dei token
-  (--color-duet-*) restano invariati — decine di componenti li leggono via
-  var(--color-duet-*) in inline style, quindi ridefinirli qui basta a
-  propagare la nuova identità ovunque, login e gestione fonti comprese.
+  Il tema «Notte» di ottobre era uno solo, scuro, e non seguiva il sistema.
+  Il revamp riallinea il web all'app iOS: fondo e superfici sono colori
+  semantici, chiari o scuri secondo `prefers-color-scheme`, e il meteo vive
+  solo nei glifi e nell'accento. La scelta si può forzare dalla voce
+  «Aspetto» della barra laterale, che scrive `data-theme` su <html>.
 
-  Tre livelli di superficie, dal fondo verso l'alto:
-  - bg:        la pagina, quasi nero con una punta di blu;
-  - surface:   le schede (Sole & Vento, Luna, Andamento orario…);
-  - surface-2: i riquadri dentro le schede (le sei tessere del meteo
-               attuale, la posizione), un gradino più chiari, così che la
-               gerarchia si legga senza bisogno di ombre.
+  I nomi dei token (--color-duet-*) restano gli stessi apposta: decine di
+  pannelli li leggono in inline style, quindi ridefinirli qui porta tutta
+  l'app sul nuovo linguaggio — login e gestione fonti comprese — senza
+  riscriverli. Non stanno in `@theme`: Tailwind li incollerebbe come valori
+  fissi nelle utility, e il cambio di tema non arriverebbe.
+
+  Tre gradini di superficie, dal fondo verso l'alto:
+  - bg:        la pagina (grigio di sistema in chiaro, quasi nero in scuro);
+  - surface:   le schede;
+  - surface-2: i riquadri dentro le schede.
 */
-@theme inline {
-  --color-duet-bg: #0a1120;
-  --color-duet-surface: #121b2e;
-  --color-duet-surface-2: #182339;
-  --color-duet-border: rgba(148, 163, 184, 0.14);
-  --color-duet-border-strong: rgba(148, 163, 184, 0.3);
-  --color-duet-ink: #f1f5f9;
-  --color-duet-ink-soft: rgba(226, 232, 240, 0.86);
-  --color-duet-muted: #94a3b8;
-  --color-duet-faint: #64748b;
-  --color-duet-accent: #3b82f6;
-  --color-duet-accent-hover: #60a5fa;
-  --color-duet-accent-ink: #60a5fa;      /* accento come testo: più chiaro, per il contrasto sul blu notte */
-  --color-duet-accent-soft: rgba(59, 130, 246, 0.16);
-  --color-duet-accent-border: rgba(59, 130, 246, 0.42);
-  --color-duet-amber-bg: rgba(250, 204, 21, 0.12);
-  --color-duet-amber-border: rgba(250, 204, 21, 0.42);
-  --color-duet-amber-ink: #facc15;
-  --color-duet-amber-strong: #facc15;
+@theme {
+  /* Stack di sistema: sui dispositivi Apple risolve a San Francisco, come
+     l'app iOS; Inter dove è installato, senza scaricare un web font. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Inter", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+:root {
+  --color-duet-bg: #f2f2f7;
+  --color-duet-surface: #ffffff;
+  --color-duet-surface-2: #f2f2f7;
+  --color-duet-border: rgba(60, 60, 67, 0.14);
+  --color-duet-border-strong: rgba(60, 60, 67, 0.26);
+  --color-duet-ink: #0b0b0f;
+  --color-duet-ink-soft: #2c2c33;
+  --color-duet-muted: #5e5e66;
+  --color-duet-faint: #7c7c85;
+  --color-duet-accent: #0a6cdf;
+  --color-duet-accent-hover: #0857b3;
+  /* Come testo l'accento deve reggere 4.5:1 su bianco: il systemBlue no. */
+  --color-duet-accent-ink: #0a6cdf;
+  --color-duet-accent-soft: rgba(10, 108, 223, 0.09);
+  --color-duet-accent-border: rgba(10, 108, 223, 0.3);
+  --color-duet-amber-bg: #fff2cc;
+  --color-duet-amber-border: rgba(245, 180, 0, 0.45);
+  --color-duet-amber-ink: #5c3b00;
+  --color-duet-amber-strong: #b57800;
   /* Badge pieno (non un tint): il testo sopra resta sempre scuro. */
-  --color-duet-amber-badge: #f0b400;
-  --color-duet-amber-badge-ink: #3d2c00;
-  --color-duet-green-bg: rgba(34, 197, 94, 0.16);
-  --color-duet-green-ink: #4ade80;
-  --color-duet-green: #22c55e;
-  --color-duet-red: #ef4444;
-  --color-duet-red-bg: rgba(239, 68, 68, 0.16);
-  --color-duet-red-border: rgba(239, 68, 68, 0.42);
-  --color-duet-red-ink: #f87171;
-  --color-duet-orange: #f59e0b;
-  --color-duet-orange-bg: rgba(245, 158, 11, 0.16);
-  --color-duet-orange-border: rgba(245, 158, 11, 0.42);
-  --color-duet-orange-ink: #fbbf24;
-  --color-duet-sun: #fbbf24;
+  --color-duet-amber-badge: #f5b400;
+  --color-duet-amber-badge-ink: #3d2a00;
+  --color-duet-green-bg: rgba(52, 199, 89, 0.16);
+  --color-duet-green-ink: #1f7a37;
+  --color-duet-green: #34c759;
+  --color-duet-red: #d70015;
+  --color-duet-red-bg: rgba(255, 59, 48, 0.1);
+  --color-duet-red-border: rgba(255, 59, 48, 0.35);
+  --color-duet-red-ink: #b0001a;
+  --color-duet-orange: #e07800;
+  --color-duet-orange-bg: rgba(255, 149, 0, 0.12);
+  --color-duet-orange-border: rgba(255, 149, 0, 0.4);
+  --color-duet-orange-ink: #9a4a00;
+  --color-duet-sun: #f29100;
+  --color-duet-rain: #0a84ff;
+  --color-duet-dry: #d9d9df;
+  --color-duet-sidebar: #ebebf0;
 
-  /* Materiali: vetro smerigliato (blur + saturate) sul blu notte */
-  --color-material-thin: rgba(18, 27, 46, 0.6);
-  --color-material-regular: rgba(18, 27, 46, 0.82);
-  --color-material-thick: rgba(12, 19, 34, 0.92);
+  /* Un'ombra leggera in chiaro; in scuro la gerarchia la fa il bordo. */
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --shadow-pop: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 16px 40px rgba(16, 24, 40, 0.16);
 
-  --color-glass-bg: rgba(255, 255, 255, 0.06);
-  --color-glass-border: rgba(255, 255, 255, 0.12);
-  --color-glass-bg-dark: rgba(0, 0, 0, 0.25);
-  --color-glass-border-dark: rgba(255, 255, 255, 0.1);
+  /* Materiali: vetro per le barre appiccicate e i fogli */
+  --color-material-thin: rgba(242, 242, 247, 0.7);
+  --color-material-regular: rgba(249, 249, 251, 0.86);
+  --color-material-thick: rgba(249, 249, 251, 0.94);
+
+  --color-glass-bg: rgba(255, 255, 255, 0.7);
+  --color-glass-border: rgba(60, 60, 67, 0.14);
+  --color-glass-bg-dark: rgba(0, 0, 0, 0.04);
+  --color-glass-border-dark: rgba(60, 60, 67, 0.14);
 
   --color-weather-clear: #3b82f6;
   --color-weather-cloudy: #64748b;
@@ -68,10 +87,129 @@
   --color-weather-storm: #1e293b;
   --color-weather-fog: #94a3b8;
 
-  /* Stack di sistema: sui dispositivi Apple risolve a San Francisco,
-     senza scaricare un web font. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Inter", "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif;
+  /* Toni dei giudizi scritti come testo (UV, qualità dell'aria): le tinte
+     -400 di Tailwind su bianco non arrivano a 3:1. */
+  --tone-green: #1f7a37;
+  --tone-yellow: #8a6d00;
+  --tone-orange: #b45309;
+  --tone-red: #c4001a;
+  --tone-purple: #7e22ce;
+  --tone-rose: #9f1239;
+
+  color-scheme: light;
+}
+
+/* Il blocco scuro compare due volte: una per il sistema (se l'utente non ha
+   forzato il chiaro), una per la scelta esplicita. Una variabile CSS non può
+   fare da `if`, quindi la duplicazione è il prezzo di un selettore solo. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-duet-bg: #0e0f12;
+    --color-duet-surface: #1c1c1f;
+    --color-duet-surface-2: #2a2a2e;
+    --color-duet-border: rgba(255, 255, 255, 0.09);
+    --color-duet-border-strong: rgba(255, 255, 255, 0.18);
+    --color-duet-ink: #f5f5f7;
+    --color-duet-ink-soft: rgba(245, 245, 247, 0.86);
+    --color-duet-muted: #a1a1aa;
+    --color-duet-faint: #8a8a93;
+    --color-duet-accent: #5aa9ff;
+    --color-duet-accent-hover: #7dbbff;
+    --color-duet-accent-ink: #5aa9ff;
+    --color-duet-accent-soft: rgba(90, 169, 255, 0.14);
+    --color-duet-accent-border: rgba(90, 169, 255, 0.4);
+    --color-duet-amber-bg: #3a2e0a;
+    --color-duet-amber-border: rgba(255, 195, 0, 0.4);
+    --color-duet-amber-ink: #ffe08a;
+    --color-duet-amber-strong: #ffc300;
+    --color-duet-amber-badge: #ffc300;
+    --color-duet-amber-badge-ink: #3d2a00;
+    --color-duet-green-bg: rgba(48, 209, 88, 0.18);
+    --color-duet-green-ink: #30d158;
+    --color-duet-green: #30d158;
+    --color-duet-red: #ff453a;
+    --color-duet-red-bg: rgba(255, 69, 58, 0.16);
+    --color-duet-red-border: rgba(255, 69, 58, 0.42);
+    --color-duet-red-ink: #ff6961;
+    --color-duet-orange: #ff9f0a;
+    --color-duet-orange-bg: rgba(255, 159, 10, 0.16);
+    --color-duet-orange-border: rgba(255, 159, 10, 0.42);
+    --color-duet-orange-ink: #ffb340;
+    --color-duet-sun: #ffb340;
+    --color-duet-rain: #409cff;
+    --color-duet-dry: #3a3a3f;
+    --color-duet-sidebar: #141518;
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.55);
+    --color-material-thin: rgba(14, 15, 18, 0.7);
+    --color-material-regular: rgba(22, 22, 25, 0.84);
+    --color-material-thick: rgba(22, 22, 25, 0.94);
+    --color-glass-bg: rgba(255, 255, 255, 0.06);
+    --color-glass-border: rgba(255, 255, 255, 0.12);
+    --color-glass-bg-dark: rgba(0, 0, 0, 0.25);
+    --color-glass-border-dark: rgba(255, 255, 255, 0.1);
+    --tone-green: #30d158;
+    --tone-yellow: #ffd60a;
+    --tone-orange: #ffb340;
+    --tone-red: #ff6961;
+    --tone-purple: #da8fff;
+    --tone-rose: #ff8fab;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-duet-bg: #0e0f12;
+  --color-duet-surface: #1c1c1f;
+  --color-duet-surface-2: #2a2a2e;
+  --color-duet-border: rgba(255, 255, 255, 0.09);
+  --color-duet-border-strong: rgba(255, 255, 255, 0.18);
+  --color-duet-ink: #f5f5f7;
+  --color-duet-ink-soft: rgba(245, 245, 247, 0.86);
+  --color-duet-muted: #a1a1aa;
+  --color-duet-faint: #8a8a93;
+  --color-duet-accent: #5aa9ff;
+  --color-duet-accent-hover: #7dbbff;
+  --color-duet-accent-ink: #5aa9ff;
+  --color-duet-accent-soft: rgba(90, 169, 255, 0.14);
+  --color-duet-accent-border: rgba(90, 169, 255, 0.4);
+  --color-duet-amber-bg: #3a2e0a;
+  --color-duet-amber-border: rgba(255, 195, 0, 0.4);
+  --color-duet-amber-ink: #ffe08a;
+  --color-duet-amber-strong: #ffc300;
+  --color-duet-amber-badge: #ffc300;
+  --color-duet-amber-badge-ink: #3d2a00;
+  --color-duet-green-bg: rgba(48, 209, 88, 0.18);
+  --color-duet-green-ink: #30d158;
+  --color-duet-green: #30d158;
+  --color-duet-red: #ff453a;
+  --color-duet-red-bg: rgba(255, 69, 58, 0.16);
+  --color-duet-red-border: rgba(255, 69, 58, 0.42);
+  --color-duet-red-ink: #ff6961;
+  --color-duet-orange: #ff9f0a;
+  --color-duet-orange-bg: rgba(255, 159, 10, 0.16);
+  --color-duet-orange-border: rgba(255, 159, 10, 0.42);
+  --color-duet-orange-ink: #ffb340;
+  --color-duet-sun: #ffb340;
+  --color-duet-rain: #409cff;
+  --color-duet-dry: #3a3a3f;
+  --color-duet-sidebar: #141518;
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 40px rgba(0, 0, 0, 0.55);
+  --color-material-thin: rgba(14, 15, 18, 0.7);
+  --color-material-regular: rgba(22, 22, 25, 0.84);
+  --color-material-thick: rgba(22, 22, 25, 0.94);
+  --color-glass-bg: rgba(255, 255, 255, 0.06);
+  --color-glass-border: rgba(255, 255, 255, 0.12);
+  --color-glass-bg-dark: rgba(0, 0, 0, 0.25);
+  --color-glass-border-dark: rgba(255, 255, 255, 0.1);
+  --tone-green: #30d158;
+  --tone-yellow: #ffd60a;
+  --tone-orange: #ffb340;
+  --tone-red: #ff6961;
+  --tone-purple: #da8fff;
+  --tone-rose: #ff8fab;
+  color-scheme: dark;
 }
 
 *,
@@ -80,35 +218,37 @@
   box-sizing: border-box;
 }
 
-html {
-  color-scheme: dark;
-}
-
 body {
   margin: 0;
   min-height: 100vh;
   background: var(--color-duet-bg);
   color: var(--color-duet-ink);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color .25s ease;
 }
 
-a { color: var(--color-duet-accent); }
+a { color: var(--color-duet-accent-ink); }
 a:hover { color: var(--color-duet-accent-hover); }
 ::selection { background: var(--color-duet-accent-border); }
 
-/* Focus visibile, tastiera-first, coerente con le linee guida di accessibilità HIG */
+/* Focus visibile, tastiera-first */
 :focus-visible {
   outline: 2px solid var(--color-duet-accent);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
-/* Scala tipografica HIG (San Francisco): dimensione, peso e tracking di
-   Large Title / Title 1-3 / Headline / Body / Callout / Subhead / Footnote / Caption.
-   Classi opzionali, usate nei punti che fanno davvero da titolo di schermata. */
+/* Toni dei giudizi scritti come testo */
+.text-tone-green { color: var(--tone-green); }
+.text-tone-yellow { color: var(--tone-yellow); }
+.text-tone-orange { color: var(--tone-orange); }
+.text-tone-red { color: var(--tone-red); }
+.text-tone-purple { color: var(--tone-purple); }
+.text-tone-rose { color: var(--tone-rose); }
+
+/* Scala tipografica HIG (San Francisco). */
 .hig-large-title { font-size: 2.125rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.02em; }
 .hig-title-1 { font-size: 1.75rem; line-height: 2.125rem; font-weight: 700; letter-spacing: -0.015em; }
 .hig-title-2 { font-size: 1.375rem; line-height: 1.75rem; font-weight: 700; letter-spacing: -0.01em; }
@@ -122,37 +262,33 @@ a:hover { color: var(--color-duet-accent-hover); }
 .hig-caption-2 { font-size: 0.6875rem; line-height: 0.8125rem; font-weight: 500; }
 
 /*
-  Superfici: nomi .glass/.glass-strong/.glass-dark invariati (usati in ~20
-  componenti). Sul blu notte la gerarchia la fa il bordo sottile e il
-  gradino di colore, non l'ombra: un'ombra scura su fondo scuro non si vede.
+  Superfici. Il nome .glass resta (lo usano una ventina di pannelli) ma non è
+  più vetro: una scheda piena, come le card di iOS. Il blur su una scheda
+  opaca costava rendering e non si vedeva.
 */
 .glass {
-  background: linear-gradient(180deg, rgba(24, 35, 57, 0.92), rgba(18, 27, 46, 0.92));
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid var(--color-duet-border);
+  background: var(--color-duet-surface);
   border-radius: 1.25rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 30px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-card);
 }
 
-/* Riquadro dentro una scheda: un gradino più chiaro della scheda stessa. */
+/* Riquadro dentro una scheda: un gradino sotto la scheda stessa. */
 .tile {
   background: var(--color-duet-surface-2);
-  border: 1px solid var(--color-duet-border);
-  border-radius: 1rem;
+  border-radius: 0.875rem;
 }
 
-/* Etichetta di sezione delle schede: «SOLE & VENTO», «LUNA», «DOMANI»… */
+/* Etichetta di sezione delle schede: «PROSSIME ORE», «SOLE E LUNA»… */
 .card-label {
   font-size: 0.8125rem;
   line-height: 1.125rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--color-duet-ink-soft);
+  color: var(--color-duet-muted);
 }
 
-/* Quadratino che ospita un'icona nelle tessere e nella giornata. */
+/* Quadratino che ospita un'icona. */
 .icon-chip {
   display: inline-flex;
   align-items: center;
@@ -160,57 +296,62 @@ a:hover { color: var(--color-duet-accent-hover); }
   width: 1.875rem;
   height: 1.875rem;
   border-radius: 0.5rem;
-  background: rgba(148, 163, 184, 0.1);
-  border: 1px solid var(--color-duet-border);
+  background: var(--color-duet-surface-2);
   color: var(--color-duet-accent-ink);
 }
 
+/* Fogli e menu sospesi: l'unico posto dove resta il vetro. */
 .glass-strong {
-  background: var(--color-material-thick);
-  backdrop-filter: blur(32px) saturate(160%);
-  -webkit-backdrop-filter: blur(32px) saturate(160%);
-  border: 1px solid var(--color-duet-border);
-  border-radius: 1.375rem;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+  background: var(--color-duet-surface);
+  border-radius: 1.5rem;
+  box-shadow: var(--shadow-pop);
 }
 
-/* Sheet iOS: angoli superiori arrotondati e piatti in basso sotto `sm`
-   (occupa tutta la larghezza, attaccato al bordo inferiore dello schermo),
-   angoli tutti arrotondati da `sm` in su come una scheda centrata. Va dopo
-   .glass-strong nel foglio di stile: stessa specificità, vince per ordine. */
+/* Sheet iOS: piatto in basso sotto `sm`, scheda centrata da `sm` in su. */
 .modal-sheet {
-  border-radius: 1.375rem 1.375rem 0 0;
+  border-radius: 1.5rem 1.5rem 0 0;
 }
 @media (min-width: 640px) {
   .modal-sheet {
-    border-radius: 1.375rem;
+    border-radius: 1.5rem;
   }
 }
 
 .glass-dark {
-  background: var(--color-material-thin);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--color-duet-border);
+  background: var(--color-duet-surface-2);
   border-radius: 1.125rem;
 }
 
-/* Interazioni: hover discreto + press "tattile" (scale-down) come i
-   controlli iOS — vale per tutti i bottoni che già usano queste classi
-   condivise, senza dover toccare ogni componente. */
+/* Interazioni: hover discreto + press «tattile» come i controlli iOS. */
 .dt-icon-btn { transition: background .15s ease, color .15s ease, transform .15s cubic-bezier(.2,.8,.2,1); }
-.dt-icon-btn:hover { background: var(--color-duet-accent-soft); color: var(--color-duet-accent); }
+.dt-icon-btn:hover { background: var(--color-duet-accent-soft); color: var(--color-duet-accent-ink); }
 .dt-icon-btn:active { transform: scale(0.92); }
-.dt-row { transition: background .12s ease; border-radius: 0.625rem; }
-.dt-row:hover { background: rgba(148, 163, 184, 0.08); }
+.dt-row { transition: background .12s ease; border-radius: 0.75rem; }
+.dt-row:hover { background: var(--color-duet-accent-soft); }
 .dt-row:active { transform: scale(0.99); }
 .dt-secondary { transition: background .15s ease, border-color .15s ease, transform .15s cubic-bezier(.2,.8,.2,1); }
-.dt-secondary:hover:not(:disabled) { background: var(--color-duet-accent-soft); border-color: var(--color-duet-accent); }
+.dt-secondary:hover:not(:disabled) { background: var(--color-duet-accent-soft); }
 .dt-secondary:active:not(:disabled) { transform: scale(0.97); }
 .dt-primary { transition: background .15s ease, transform .15s cubic-bezier(.2,.8,.2,1); }
 .dt-primary:hover:not(:disabled) { background: var(--color-duet-accent-hover); }
 .dt-primary:active:not(:disabled) { transform: scale(0.97); }
 .dt-input:focus-within { border-color: var(--color-duet-accent); box-shadow: 0 0 0 3px var(--color-duet-accent-soft); }
+.dt-card-link { transition: transform .15s cubic-bezier(.2,.8,.2,1), box-shadow .15s ease; }
+.dt-card-link:hover { box-shadow: var(--shadow-card), 0 0 0 2px var(--color-duet-accent-border); }
+.dt-card-link:active { transform: scale(0.99); }
+
+/* Voci della navigazione (barra laterale e barra dei tab). */
+.nav-item { transition: background .12s ease, color .12s ease; }
+.nav-item:hover { background: var(--color-duet-accent-soft); }
+.nav-item[aria-current="page"] { background: var(--color-duet-surface); color: var(--color-duet-accent-ink); box-shadow: var(--shadow-card); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 
 /* Animated background (non usato dalla dashboard) */
 .weather-bg {
