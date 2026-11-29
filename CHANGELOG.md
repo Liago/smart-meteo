@@ -13,6 +13,26 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Cambiato
+
+- **iOS, «Prossime ore» torna alla curva.** Al posto della striscia di
+  colonne c'è di nuovo la curva da trascinare del ridisegno di settembre, sul
+  nuovo linguaggio: stili di testo di sistema, colori adattivi e il glifo
+  dell'ora toccata accanto al numero. La curva mostra la forma della giornata,
+  che le colonne obbligavano a ricostruire a mente.
+- **iOS, «Sole e luna».** La tessera «Tramonto» diventa una card a tutta
+  larghezza: alba, tramonto e ore di luce a sinistra; sorgere e tramonto della
+  luna, fase e illuminazione a destra. Al suo posto nella griglia c'è la
+  visibilità.
+
+### Aggiunto
+
+- **iOS, dettaglio della qualità dell'aria.** Toccando la tessera si apre un
+  foglio con l'indice, la frase di sintesi e un inquinante per riga (PM2.5,
+  PM10, NO₂, O₃, CO, SO₂): nome per esteso, origine tipica, valore e barra
+  verso la soglia OMS 2021. Le soglie stanno in un registro solo
+  (`AirPollutant`), che ora legge anche `WeatherDescriptionEngine`.
+
 ## [1.2.0] — 2026-11-28 (build 3)
 
 ### Cambiato

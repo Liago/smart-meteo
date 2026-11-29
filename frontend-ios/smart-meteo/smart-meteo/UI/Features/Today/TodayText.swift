@@ -223,6 +223,16 @@ enum HeroText {
         return nil
     }
 
+    /// La visibilità in parole: sotto il chilometro è nebbia, e lo si dice.
+    static func visibilityNote(_ km: Double) -> String {
+        switch km {
+        case ..<1: return "Nebbia"
+        case 1..<4: return "Foschia"
+        case 4..<10: return "Discreta"
+        default: return "Buona"
+        }
+    }
+
     /// La pressione da sola è un numero; la fascia dice che tempo porta.
     static func pressureNote(_ hpa: Double) -> String {
         switch hpa {
@@ -277,56 +287,47 @@ enum HeroText {
         TimeZone(secondsFromGMT: forecast.utcOffsetSeconds ?? TimeZone.current.secondsFromGMT()) ?? .current
     }
 
-    /// Una colonna della striscia oraria: un'ora, oppure l'alba o il tramonto
-    /// infilati fra due ore, come su Meteo di Apple.
-    struct StripItem: Identifiable {
-        let id: String
-        let label: String
-        let symbol: String
-        /// La temperatura, o la parola dell'evento.
-        let value: String
-        let isEvent: Bool
-        let precipitation: String?
+    // MARK: Sole e luna
+
+    /// «9 h 4 min di luce», dalla differenza fra alba e tramonto «HH:mm».
+    static func daylight(sunrise: String?, sunset: String?) -> String? {
+        guard let alba = minutes(sunrise), let tramonto = minutes(sunset), tramonto > alba else { return nil }
+        let durata = tramonto - alba
+        return "\(durata / 60) h \(durata % 60) min di luce"
     }
 
-    static func stripItems(_ forecast: ForecastResponse, now: Date = Date()) -> [StripItem] {
-        let hours = upcomingHours(forecast, now: now)
-        guard !hours.isEmpty else { return [] }
+    /// Minuti dalla mezzanotte di un orario «HH:mm».
+    static func minutes(_ clock: String?) -> Int? {
+        guard let clock else { return nil }
+        let parti = clock.split(separator: ":").compactMap { Int($0) }
+        guard parti.count >= 2 else { return nil }
+        return parti[0] * 60 + parti[1]
+    }
 
-        let sunrise = hour(forecast.astronomy?.sunrise)
-        let sunset = hour(forecast.astronomy?.sunset)
-        let oggi = String(hours[0].time.prefix(10))
-
-        var items: [StripItem] = []
-        for (index, h) in hours.enumerated() {
-            let hh = String(h.time.dropFirst(11).prefix(2))
-            let notte = isNight(hh, sunrise: sunrise, sunset: sunset)
-
-            items.append(StripItem(
-                id: h.time,
-                label: index == 0 ? "Ora" : hh,
-                symbol: WeatherSymbol.name(for: h.conditionCode, isNight: notte),
-                value: Units.temp(h.temp),
-                isEvent: false,
-                precipitation: (h.precipitationProb ?? 0) >= 20 ? "\(Int((h.precipitationProb ?? 0).rounded()))%" : nil
-            ))
-
-            // L'astronomia è quella di oggi: gli eventi si infilano solo nelle
-            // ore di oggi, dopo l'ora in cui cadono.
-            guard String(h.time.prefix(10)) == oggi else { continue }
-            for (evento, nome, simbolo) in [(sunrise, "Alba", "sunrise.fill"), (sunset, "Tramonto", "sunset.fill")] {
-                guard let orario = evento, orario.hasPrefix(hh), index > 0 || orario >= currentClock(forecast, now: now) else { continue }
-                items.append(StripItem(
-                    id: "\(nome)-\(h.time)",
-                    label: orario,
-                    symbol: simbolo,
-                    value: nome,
-                    isEvent: true,
-                    precipitation: nil
-                ))
-            }
+    /// La fase lunare in italiano, con il suo simbolo.
+    ///
+    /// Il nome arriva in italiano dal calcolo del backend («Gibbosa Crescente»)
+    /// o in inglese da WeatherAPI («Waxing Gibbous»). L'ordine dei controlli
+    /// conta: «gibbosa» e «quarto» vanno riconosciuti prima di «crescente» e
+    /// «calante», che compaiono anche nei loro nomi.
+    static func moonPhase(_ name: String?) -> (label: String, symbol: String)? {
+        guard let name, !name.isEmpty else { return nil }
+        let p = name.lowercased()
+        let calante = p.contains("calante") || p.contains("waning")
+        if p.contains("nuova") || p.contains("new") { return ("Luna nuova", "moonphase.new.moon") }
+        if p.contains("piena") || p.contains("full") { return ("Luna piena", "moonphase.full.moon") }
+        if p.contains("primo quarto") || p.contains("first quarter") { return ("Primo quarto", "moonphase.first.quarter") }
+        if p.contains("ultimo quarto") || p.contains("last quarter") || p.contains("third quarter") {
+            return ("Ultimo quarto", "moonphase.last.quarter")
         }
-        return items
+        if p.contains("gibbosa") || p.contains("gibbous") {
+            return calante
+                ? ("Gibbosa calante", "moonphase.waning.gibbous")
+                : ("Gibbosa crescente", "moonphase.waxing.gibbous")
+        }
+        return calante
+            ? ("Luna calante", "moonphase.waning.crescent")
+            : ("Luna crescente", "moonphase.waxing.crescent")
     }
 
     /// Notte se l'ora sta prima dell'alba o dopo il tramonto. Senza astronomia
