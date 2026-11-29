@@ -8,10 +8,10 @@
  */
 
 /** Versione semantica pubblica, es. `1.1.0`. */
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.4.0';
 
 /** Numero di build monotono, es. `2`. */
-export const APP_BUILD = 4;
+export const APP_BUILD = 5;
 
 /** Versione completa con i metadati di build, es. `1.1.0+2`. */
-export const APP_VERSION_FULL = '1.3.0+4';
+export const APP_VERSION_FULL = '1.4.0+5';

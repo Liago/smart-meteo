@@ -286,15 +286,18 @@ export const NO_DATA_TABS: TabDescriptor[] = [
  * si scopre solo cliccandola. «Oggi», «Località» e «Fonti» ci sono sempre,
  * perché ci sono sempre un orario, un luogo e un elenco di fonti.
  */
-export function availableTabs(data: ForecastResponse, now = new Date()): TabDescriptor[] {
+export function availableTabs(data: ForecastResponse, now = new Date(), hidden: InsightId[] = []): TabDescriptor[] {
 	const tabs: TabDescriptor[] = [{ id: 'oggi', label: 'Oggi' }];
 
 	const days = weekDays(data.daily, now).length;
 	if (days > 0) tabs.push({ id: 'settimana', label: 'Settimana', count: days });
 
+	// La sezione c'è se c'è almeno una scheda, anche spenta: altrimenti chi le
+	// ha spente tutte non avrebbe più dove riaccenderle. Il numero conta
+	// soltanto quelle che la griglia mostra davvero.
 	const insights = rankInsights(data);
 	if (insights.length > 0)
-		tabs.push({ id: 'perte', label: 'Per te', count: insights.length });
+		tabs.push({ id: 'perte', label: 'Per te', count: insights.filter((c) => !hidden.includes(c.id)).length });
 
 	tabs.push({ id: 'localita', label: 'Località' });
 	tabs.push({ id: 'fonti', label: 'Fonti', count: data.sources_used.length });

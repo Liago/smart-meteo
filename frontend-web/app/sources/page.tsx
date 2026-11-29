@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useSources } from '@/lib/hooks';
+import { useAccuracy, useSources } from '@/lib/hooks';
 import { toggleSource } from '@/lib/api';
-import type { WeatherSource } from '@/lib/types';
+import type { SourceAccuracy, WeatherSource } from '@/lib/types';
 import type { TabDescriptor } from '@/lib/dashboard';
 import AppShell from '@/components/shell/AppShell';
+import Switch from '@/components/ui/Switch';
 
 /**
  * Le voci della navigazione fuori dalla dashboard: senza una previsione non
@@ -44,28 +45,37 @@ function groupSources(sources: WeatherSource[]): Group[] {
 	].filter((g) => g.sources.length > 0);
 }
 
-function Switch({ source, busy, onToggle }: { source: WeatherSource; busy: boolean; onToggle: () => void }) {
+const fmt = (n: number, digits = 1) => n.toLocaleString('it-IT', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/**
+ * La cella «Errore medio»: lo scarto medio dalla temperatura osservata negli
+ * ultimi giorni, con il numero di confronti. Sotto la soglia di campioni il
+ * dato si mostra lo stesso ma si dichiara che non pesa ancora: un errore
+ * misurato su tre confronti è un indizio, non una misura.
+ */
+function ErrorCell({ accuracy, minSamples }: { accuracy?: SourceAccuracy; minSamples: number }) {
+	if (!accuracy) return <span style={{ color: 'var(--color-duet-muted)' }}>—</span>;
 	return (
-		<button
-			type="button"
-			role="switch"
-			aria-checked={source.active}
-			aria-label={`${source.active ? 'Disattiva' : 'Attiva'} ${source.name}`}
-			onClick={onToggle}
-			disabled={busy}
-			className="relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50"
-			style={{ background: source.active ? 'var(--color-duet-green)' : 'var(--color-duet-dry)' }}
-		>
-			<span
-				className="inline-block h-[27px] w-[27px] rounded-full bg-white transition-transform duration-200"
-				style={{ transform: `translateX(${source.active ? 22 : 2}px)`, boxShadow: '0 2px 4px rgba(0,0,0,0.2)' }}
-			/>
-		</button>
+		<span className="flex flex-col gap-0.5">
+			<span className="font-semibold">{fmt(accuracy.mae)}°</span>
+			<span className="text-xs" style={{ color: 'var(--color-duet-muted)' }}>
+				{accuracy.affects_weight
+					? `${accuracy.sample_count} confronti`
+					: `${accuracy.sample_count} di ${minSamples} confronti: non pesa ancora`}
+			</span>
+		</span>
 	);
 }
 
 export default function SourcesPage() {
 	const { data, error, mutate } = useSources();
+	// Lettura pubblica e indipendente: se manca, la tabella resta usabile.
+	const { data: accuracy, error: accuracyError } = useAccuracy();
+	const accuracyById = new Map(
+		(accuracy?.sources ?? []).filter((a) => a.metric === 'temperature').map((a) => [a.source_id, a])
+	);
+	const maes = [...accuracyById.values()].map((a) => a.mae);
+	const minSamples = accuracy?.min_samples_for_weight ?? 20;
 	const [updating, setUpdating] = useState<string | null>(null);
 	const [toggleError, setToggleError] = useState<string | null>(null);
 
@@ -92,15 +102,39 @@ export default function SourcesPage() {
 					<p className="m-0 max-w-[70ch] text-[15px] leading-snug" style={{ color: 'var(--color-duet-muted)' }}>
 						Disattivare una fonte la esclude dalla previsione aggregata. Il peso si adatta da solo: una fonte che ha sbagliato di più negli ultimi 30 giorni conta meno. Almeno una fonte deve restare attiva.
 					</p>
+					{accuracy && (
+						<p className="m-0 max-w-[70ch] text-[13px] leading-snug" style={{ color: 'var(--color-duet-muted)' }}>
+							L&apos;errore medio confronta la temperatura che ogni fonte dichiara per l&apos;ora corrente con quella poi osservata (ERA5, con Meteostat come riserva). Le osservazioni arrivano con {accuracy.observation_lag_days} giorni di ritardo.
+						</p>
+					)}
 				</header>
 
 				{data && (
-					<div className="glass flex flex-col gap-1 self-start px-5 py-4">
-						<span className="text-[13px]" style={{ color: 'var(--color-duet-muted)' }}>Fonti attive nella media</span>
-						<span className="text-[28px] font-semibold">
-							{activeCount}{' '}
-							<span className="text-base font-medium" style={{ color: 'var(--color-duet-muted)' }}>su {data.sources.length}</span>
-						</span>
+					<div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
+						<div className="glass flex flex-col gap-1 px-5 py-4">
+							<span className="text-[13px]" style={{ color: 'var(--color-duet-muted)' }}>Fonti attive nella media</span>
+							<span className="text-[28px] font-semibold">
+								{activeCount}{' '}
+								<span className="text-base font-medium" style={{ color: 'var(--color-duet-muted)' }}>su {data.sources.length}</span>
+							</span>
+						</div>
+						<div className="glass flex flex-col gap-1 px-5 py-4">
+							<span className="text-[13px]" style={{ color: 'var(--color-duet-muted)' }}>
+								Errore verificato{accuracy ? `, ultimi ${accuracy.window_days} giorni` : ''}
+							</span>
+							<span className="text-[28px] font-semibold">
+								{maes.length > 0 ? (
+									<>
+										{fmt(Math.min(...maes))}° – {fmt(Math.max(...maes))}°{' '}
+										<span className="text-base font-medium" style={{ color: 'var(--color-duet-muted)' }}>sulle osservazioni</span>
+									</>
+								) : (
+									<span className="text-base font-medium" style={{ color: 'var(--color-duet-muted)' }}>
+										{accuracyError ? 'Non disponibile in questo momento' : accuracy ? 'Nessun confronto ancora' : 'Caricamento…'}
+									</span>
+								)}
+							</span>
+						</div>
 					</div>
 				)}
 
@@ -136,17 +170,23 @@ export default function SourcesPage() {
 								<span className="text-[13px]" style={{ color: 'var(--color-duet-muted)' }}>{group.note}</span>
 							</div>
 							<div className="glass overflow-x-auto">
-								<table className="w-full min-w-[640px] border-collapse text-[15px]">
+								<table className="w-full min-w-[760px] border-collapse text-[15px]">
 									<thead>
 										<tr className="text-left text-xs" style={{ color: 'var(--color-duet-muted)' }}>
 											<th scope="col" className="px-5 pb-2 pt-3.5 font-semibold">Fonte</th>
-											<th scope="col" className="px-3 pb-2 pt-3.5 font-semibold">Peso</th>
+											<th scope="col" className="px-3 pb-2 pt-3.5 font-semibold">Errore medio</th>
+											<th scope="col" className="px-3 pb-2 pt-3.5 font-semibold">Peso effettivo</th>
 											<th scope="col" className="px-3 pb-2 pt-3.5 font-semibold">Risposta</th>
 											<th scope="col" className="px-5 pb-2 pt-3.5 text-right font-semibold">Attiva</th>
 										</tr>
 									</thead>
 									<tbody>
-										{group.sources.map((source) => (
+										{group.sources.map((source) => {
+											const acc = accuracyById.get(source.id);
+											// Peso statico per il moltiplicatore dell'accuratezza: è il peso
+											// con cui la fonte entra davvero nella media.
+											const effective = source.weight * (acc?.weight_multiplier ?? 1);
+											return (
 											<tr key={source.id} style={{ borderTop: '1px solid var(--color-duet-border)' }}>
 												<th scope="row" className="px-5 py-3 text-left font-normal">
 													<span className="flex flex-col gap-0.5">
@@ -160,27 +200,36 @@ export default function SourcesPage() {
 													</span>
 												</th>
 												<td className="px-3 py-3">
+													<ErrorCell accuracy={acc} minSamples={minSamples} />
+												</td>
+												<td className="px-3 py-3">
 													<span className="flex items-center gap-2.5">
 														<span className="relative h-1.5 w-[72px] rounded-full" style={{ background: 'var(--color-duet-surface-2)' }} aria-hidden="true">
 															<span
 																className="absolute inset-y-0 left-0 rounded-full"
 																style={{
-																	width: `${Math.min(source.weight / 1.2, 1) * 100}%`,
+																	width: `${Math.min(effective / 1.2, 1) * 100}%`,
 																	background: source.active ? 'var(--color-duet-accent)' : 'var(--color-duet-dry)',
 																}}
 															/>
 														</span>
-														{source.weight.toLocaleString('it-IT', { maximumFractionDigits: 2 })}
+														{effective.toLocaleString('it-IT', { maximumFractionDigits: 2 })}
 													</span>
 												</td>
 												<td className="px-3 py-3" style={{ color: 'var(--color-duet-muted)' }}>
 													{source.lastResponseMs != null ? `${source.lastResponseMs} ms` : '—'}
 												</td>
 												<td className="px-5 py-2 text-right">
-													<Switch source={source} busy={updating === source.id} onToggle={() => handleToggle(source)} />
+													<Switch
+														checked={source.active}
+														onChange={() => handleToggle(source)}
+														disabled={updating === source.id}
+														label={`${source.active ? 'Disattiva' : 'Attiva'} ${source.name}`}
+													/>
 												</td>
 											</tr>
-										))}
+											);
+										})}
 									</tbody>
 								</table>
 							</div>

@@ -13,6 +13,29 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+## [1.4.0] — 2026-11-29 (build 5)
+
+### Aggiunto
+
+- **Web, «Personalizza» in Per te.** Si accende e si spegne ogni scheda;
+  la scelta resta in `localStorage`, come la potenza del fotovoltaico. Si
+  salvano le schede spente, così una scheda nuova compare da sola. L'ordine
+  resta quello della rilevanza di oggi, e il numero accanto alla voce conta
+  solo le schede accese. Le schede nascoste sono dichiarate per nome in
+  fondo alla sezione, e con tutte spente la sezione resta, per poterle
+  riaccendere.
+- **Web, impostazioni su telefono.** Un'icona a ingranaggio
+  nell'intestazione apre un foglio con «Aspetto», le schede di Per te e la
+  gestione fonti. Prima su telefono «Aspetto» non c'era, perché stava solo
+  nella barra laterale.
+- **Web, errore medio nella gestione fonti.** Una colonna nuova mostra lo
+  scarto medio di ogni fonte dalla temperatura osservata, da
+  `GET /api/accuracy`, con il numero di confronti. Sotto la soglia dei 20
+  confronti dichiara che il dato non pesa ancora. «Peso effettivo» è ora il
+  peso statico per il moltiplicatore dell'accuratezza, cioè quello con cui
+  la fonte entra davvero nella media. Se l'accuratezza non risponde, la
+  tabella resta usabile.
+
 ## [1.3.0] — 2026-11-29 (build 4)
 
 ### Cambiato

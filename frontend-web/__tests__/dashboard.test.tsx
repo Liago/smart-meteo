@@ -1,6 +1,8 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import AppShell from '@/components/shell/AppShell';
 import InsightsGrid from '@/components/dashboard/InsightsGrid';
+import ForYouSettings from '@/components/dashboard/ForYouSettings';
+import { useHiddenInsights } from '@/lib/forYouPrefs';
 import { availableTabs, rankInsights, resolveTab, weekDays } from '@/lib/dashboard';
 import { useDashboardTab } from '@/lib/useDashboardTab';
 import type { ForecastResponse } from '@/lib/types';
@@ -386,5 +388,68 @@ describe('useDashboardTab', () => {
 		window.history.replaceState(null, '', '#perte');
 		const { result } = renderHook(() => useDashboardTab(tabs));
 		expect(result.current[0]).toBe('oggi');
+	});
+});
+
+describe('schede nascoste di Per te', () => {
+	const pollini = [
+		{ species: 'grass', label: 'Graminacee', value: 40, daily_max: 62, level: 'high' as const, daily_level: 'very_high' as const },
+	];
+	const conDueSchede = () => response({ current: { ...response().current, aqi: 1 }, pollen: pollini });
+
+	beforeEach(() => window.localStorage.clear());
+
+	it('il numero accanto alla voce conta solo le schede accese', () => {
+		const tabs = availableTabs(conDueSchede(), undefined, ['pollen']);
+		expect(tabs.find((t) => t.id === 'perte')?.count).toBe(1);
+	});
+
+	it('spente tutte, la sezione resta: altrimenti non si potrebbero riaccendere', () => {
+		const tabs = availableTabs(conDueSchede(), undefined, ['pollen', 'air']);
+		expect(tabs.find((t) => t.id === 'perte')?.count).toBe(0);
+	});
+
+	it('la griglia non monta le schede spente e le dichiara per nome', () => {
+		render(<InsightsGrid data={conDueSchede()} hidden={['pollen']} onCustomize={jest.fn()} />);
+		const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+		expect(titles).toEqual(['Qualita aria']);
+		expect(screen.getByText('Nascoste da te')).toBeInTheDocument();
+		expect(screen.getByText('Pollini')).toBeInTheDocument();
+	});
+
+	it('con tutte le schede spente lo dice e offre di riaccenderle', () => {
+		const onCustomize = jest.fn();
+		render(<InsightsGrid data={conDueSchede()} hidden={['pollen', 'air']} onCustomize={onCustomize} />);
+		expect(screen.getByText('Hai nascosto tutte le schede di oggi')).toBeInTheDocument();
+		fireEvent.click(screen.getAllByRole('button', { name: 'Personalizza' })[0]!);
+		expect(onCustomize).toHaveBeenCalled();
+	});
+
+	it('la scelta si salva in locale e sopravvive a un nuovo montaggio', () => {
+		const { result, unmount } = renderHook(() => useHiddenInsights());
+		act(() => result.current[1]('solar', false));
+		expect(result.current[0]).toEqual(['solar']);
+		unmount();
+
+		const again = renderHook(() => useHiddenInsights());
+		expect(again.result.current[0]).toEqual(['solar']);
+		act(() => again.result.current[1]('solar', true));
+		expect(again.result.current[0]).toEqual([]);
+	});
+
+	it('un valore salvato rotto non rompe la pagina', () => {
+		window.localStorage.setItem('smart-meteo-perte-hidden', '{non json');
+		const { result } = renderHook(() => useHiddenInsights());
+		expect(result.current[0]).toEqual([]);
+	});
+
+	it('Personalizza elenca tutte le schede e dichiara quelle senza dati oggi', () => {
+		const onToggle = jest.fn();
+		render(<ForYouSettings hidden={['solar']} available={['air']} onToggle={onToggle} />);
+		expect(screen.getAllByRole('switch')).toHaveLength(8);
+		expect(screen.getByRole('switch', { name: 'Mostra Fotovoltaico' })).toHaveAttribute('aria-checked', 'false');
+		expect(screen.getByText(/Produzione stimata del tuo impianto · oggi senza dati/)).toBeInTheDocument();
+		fireEvent.click(screen.getByRole('switch', { name: 'Nascondi Qualità dell’aria' }));
+		expect(onToggle).toHaveBeenCalledWith('air', false);
 	});
 });

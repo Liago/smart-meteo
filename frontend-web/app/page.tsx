@@ -2,13 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, ChevronRight, Home as HomeIcon, Layers, Star } from 'lucide-react';
+import { ChevronDown, ChevronRight, Home as HomeIcon, Layers, Settings, SlidersHorizontal, Star } from 'lucide-react';
 import SearchBar from '@/components/SearchBar';
 import DayNarrative from '@/components/DayNarrative';
 import WeekView from '@/components/WeekView';
 import HourlyForecast from '@/components/HourlyForecast';
 import NextHourPrecipitation from '@/components/NextHourPrecipitation';
 import InsightsGrid from '@/components/dashboard/InsightsGrid';
+import ForYouSettings from '@/components/dashboard/ForYouSettings';
+import ThemePicker from '@/components/shell/ThemePicker';
 import SourcesIndicator from '@/components/SourcesIndicator';
 import SkeletonLoader from '@/components/SkeletonLoader';
 import ErrorFallback from '@/components/ErrorFallback';
@@ -26,7 +28,8 @@ import Modal from '@/components/ui/Modal';
 import MetricSelect from '@/components/ui/MetricSelect';
 import AppVersion from '@/components/AppVersion';
 import type { MetricId } from '@/lib/metrics';
-import { NO_DATA_TABS, availableTabs, weekDays, type TabId } from '@/lib/dashboard';
+import { NO_DATA_TABS, availableTabs, rankInsights, weekDays, type TabId } from '@/lib/dashboard';
+import { useHiddenInsights } from '@/lib/forYouPrefs';
 import { buildDayNarrative } from '@/lib/narrative';
 import { useDashboardTab } from '@/lib/useDashboardTab';
 import { useForecast, useAlerts } from '@/lib/hooks';
@@ -68,6 +71,10 @@ export default function Home() {
 	const [selected, setSelected] = useState<{ lat: number; lon: number; name: string } | null>(null);
 	/** Dettaglio orario aperto: giorno (YYYY-MM-DD) e metrica. Null = chiuso. */
 	const [detail, setDetail] = useState<DetailState | null>(null);
+	/** Fogli aperti: «Personalizza» di Per te e le impostazioni del telefono. */
+	const [customizeOpen, setCustomizeOpen] = useState(false);
+	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [hiddenInsights, setInsightVisible] = useHiddenInsights();
 
 	const {
 		homeLocation,
@@ -91,7 +98,7 @@ export default function Home() {
 	*/
 	const { data, error, isLoading, mutate } = useForecast(coords?.lat ?? null, coords?.lon ?? null);
 
-	const tabs = useMemo(() => (data ? availableTabs(data) : NO_DATA_TABS), [data]);
+	const tabs = useMemo(() => (data ? availableTabs(data, undefined, hiddenInsights) : NO_DATA_TABS), [data, hiddenInsights]);
 	const [tab, setTab] = useDashboardTab(tabs);
 
 	const handleLocationSelect = (lat: number, lon: number, name: string) => {
@@ -209,6 +216,16 @@ export default function Home() {
 						>
 							<Layers className="h-[19px] w-[19px]" aria-hidden="true" />
 						</a>
+						<button
+							type="button"
+							onClick={() => setSettingsOpen(true)}
+							className={iconButton}
+							style={{ ...iconButtonStyle, color: 'var(--color-duet-muted)' }}
+							aria-label="Impostazioni"
+							aria-haspopup="dialog"
+						>
+							<Settings className="h-[19px] w-[19px]" aria-hidden="true" />
+						</button>
 						<span className="lg:hidden">
 							<AuthButton variant="compact" />
 						</span>
@@ -255,9 +272,23 @@ export default function Home() {
 				</header>
 
 				{section && (
-					<div className="flex flex-col gap-1">
-						<h2 className="m-0 text-[28px] font-bold tracking-tight">{section.title}</h2>
-						<p className="m-0 max-w-[70ch] text-[15px] leading-snug" style={{ color: 'var(--color-duet-muted)' }}>{section.lead}</p>
+					<div className="flex flex-wrap items-end justify-between gap-3">
+						<div className="flex min-w-0 flex-col gap-1">
+							<h2 className="m-0 text-[28px] font-bold tracking-tight">{section.title}</h2>
+							<p className="m-0 max-w-[70ch] text-[15px] leading-snug" style={{ color: 'var(--color-duet-muted)' }}>{section.lead}</p>
+						</div>
+						{tab === 'perte' && data && (
+							<button
+								type="button"
+								onClick={() => setCustomizeOpen(true)}
+								aria-haspopup="dialog"
+								className="dt-secondary inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-[15px] font-medium"
+								style={{ background: 'var(--color-duet-surface)', boxShadow: 'var(--shadow-card)', color: 'var(--color-duet-ink)' }}
+							>
+								<SlidersHorizontal className="h-[18px] w-[18px]" aria-hidden="true" />
+								Personalizza
+							</button>
+						)}
 					</div>
 				)}
 
@@ -368,7 +399,7 @@ export default function Home() {
 							/>
 						)}
 
-						{tab === 'perte' && <InsightsGrid data={data} />}
+						{tab === 'perte' && <InsightsGrid data={data} hidden={hiddenInsights} onCustomize={() => setCustomizeOpen(true)} />}
 
 						{tab === 'fonti' && (
 							<>
@@ -415,6 +446,14 @@ export default function Home() {
 							)}
 						</Modal>
 
+						<Modal isOpen={customizeOpen} onClose={() => setCustomizeOpen(false)} title="Personalizza Per te">
+							<ForYouSettings
+								hidden={hiddenInsights}
+								available={rankInsights(data).map((c) => c.id)}
+								onToggle={setInsightVisible}
+							/>
+						</Modal>
+
 						{/* Orario e versione: le due informazioni diagnostiche, insieme */}
 						<p className="m-0 text-center text-xs" style={{ color: 'var(--color-duet-muted)' }}>
 							Aggiornato: {new Date(data.generated_at).toLocaleString('it-IT')}
@@ -423,6 +462,42 @@ export default function Home() {
 						</p>
 					</>
 				)}
+				{/*
+				  Le impostazioni del telefono: la barra laterale lì non c'è, e con
+				  lei sparivano «Aspetto» e la gestione delle fonti.
+				*/}
+				<Modal isOpen={settingsOpen} onClose={() => setSettingsOpen(false)} title="Impostazioni">
+					<div className="flex flex-col gap-6">
+						<ThemePicker />
+						<div className="flex flex-col">
+							{data && (
+								<button
+									type="button"
+									onClick={() => {
+										setSettingsOpen(false);
+										setTab('perte');
+										setCustomizeOpen(true);
+									}}
+									className="dt-row flex min-h-12 items-center justify-between gap-3 px-1 text-left text-base"
+								>
+									Schede di Per te
+									<ChevronRight className="h-4 w-4" style={{ color: 'var(--color-duet-muted)' }} aria-hidden="true" />
+								</button>
+							)}
+							<Link
+								href="/sources"
+								className="dt-row flex min-h-12 items-center justify-between gap-3 px-1 text-base no-underline"
+								style={{ color: 'var(--color-duet-ink)', borderTop: data ? '1px solid var(--color-duet-border)' : undefined }}
+							>
+								Gestione fonti
+								<ChevronRight className="h-4 w-4" style={{ color: 'var(--color-duet-muted)' }} aria-hidden="true" />
+							</Link>
+						</div>
+						<p className="m-0 text-xs" style={{ color: 'var(--color-duet-muted)' }}>
+							<AppVersion />
+						</p>
+					</div>
+				</Modal>
 			</main>
 		</AppShell>
 	);

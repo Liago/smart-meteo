@@ -1,6 +1,6 @@
 import useSWR from 'swr';
-import { getForecast, getSources, getActiveAlerts } from './api';
-import type { ForecastResponse, SourcesResponse, WeatherAlert } from './types';
+import { getAccuracy, getForecast, getSources, getActiveAlerts } from './api';
+import type { AccuracyResponse, ForecastResponse, SourcesResponse, WeatherAlert } from './types';
 
 export function useForecast(lat: number | null, lon: number | null) {
   return useSWR<ForecastResponse>(
@@ -34,4 +34,15 @@ export function useAlerts(lat: number | null, lon: number | null) {
       dedupingInterval: 60_000,
     }
   );
+}
+
+/**
+ * Accuratezza delle fonti. Cambia una volta al giorno (la ricalcola il job
+ * notturno), quindi niente aggiornamento periodico.
+ */
+export function useAccuracy() {
+  return useSWR<AccuracyResponse>('accuracy', () => getAccuracy(), {
+    revalidateOnFocus: false,
+    dedupingInterval: 600_000,
+  });
 }

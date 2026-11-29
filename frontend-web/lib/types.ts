@@ -429,4 +429,28 @@ export interface SourcesResponse {
 	sources: WeatherSource[];
 }
 
+/** Una riga di `GET /api/accuracy`: quanto una fonte si è avvicinata all'osservato. */
+export interface SourceAccuracy {
+	source_id: string;
+	metric: string;
+	/** Errore medio assoluto in °C rispetto alla temperatura osservata. */
+	mae: number;
+	sample_count: number;
+	window_days: number;
+	observation_source: string | null;
+	last_computed_at: string | null;
+	/** 1 / (1 + MAE) quando i campioni bastano, altrimenti 1. */
+	weight_multiplier: number;
+	/** Se false il MAE è mostrato ma non pesa ancora sull'aggregazione. */
+	affects_weight: boolean;
+}
+
+export interface AccuracyResponse {
+	window_days: number;
+	min_samples_for_weight: number;
+	observation_lag_days: number;
+	metric_note: string;
+	sources: SourceAccuracy[];
+}
+
 export type WeatherCondition = 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | 'unknown';

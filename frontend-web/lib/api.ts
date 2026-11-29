@@ -1,4 +1,4 @@
-import type { ForecastResponse, SourcesResponse, WeatherSource, WeatherAlert } from './types';
+import type { AccuracyResponse, ForecastResponse, SourcesResponse, WeatherSource, WeatherAlert } from './types';
 import { createClient } from './supabase/client';
 
 // In produzione: NEXT_PUBLIC_API_URL = URL del backend Netlify (es: https://smart-meteo-api.netlify.app)
@@ -34,6 +34,14 @@ export async function getForecast(lat: number, lon: number): Promise<ForecastRes
 
 export async function getSources(): Promise<SourcesResponse> {
 	return fetchJSON<SourcesResponse>(`${API_BASE}/api/sources`);
+}
+
+/**
+ * Errore medio di ogni fonte contro le temperature osservate (lettura pubblica).
+ * È il dato che spiega perché una fonte pesa più di un'altra.
+ */
+export async function getAccuracy(): Promise<AccuracyResponse> {
+	return fetchJSON<AccuracyResponse>(`${API_BASE}/api/accuracy`);
 }
 
 export async function toggleSource(id: string, active: boolean): Promise<{ source: WeatherSource }> {

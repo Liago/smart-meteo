@@ -621,3 +621,36 @@ test.describe('sezioni della dashboard', () => {
 		await expect(page.locator('#dashboard-panel-perte h3')).toHaveCount(6);
 	});
 });
+
+test.describe('aspetto e personalizzazione', () => {
+	test('Aspetto forza il tema scuro e la scelta sopravvive al ricaricamento', async ({ page }, testInfo) => {
+		await mockApi(page);
+		await page.goto('/');
+		await dashboardReady(page);
+
+		// Su desktop sta nella barra laterale; su telefono nel foglio delle
+		// impostazioni, perché lì la barra laterale non c'è.
+		if (testInfo.project.name === 'mobile') {
+			await page.getByRole('button', { name: 'Impostazioni' }).click();
+		}
+		await page.getByRole('button', { name: 'Scuro' }).filter({ visible: true }).first().click();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+		await page.reload();
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+	});
+
+	test('una scheda spenta in Personalizza sparisce da Per te', async ({ page }) => {
+		await mockApi(page);
+		await page.goto('/');
+		await openSection(page, 'Per te');
+		await expect(page.locator('#dashboard-panel-perte h3')).toHaveCount(6);
+
+		await page.getByRole('button', { name: 'Personalizza' }).first().click();
+		await page.getByRole('switch', { name: 'Nascondi Fotovoltaico' }).click();
+		await page.keyboard.press('Escape');
+
+		await expect(page.locator('#dashboard-panel-perte h3')).toHaveCount(5);
+		await expect(page.getByText('Nascoste da te')).toBeVisible();
+	});
+});
