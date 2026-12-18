@@ -13,6 +13,25 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Cambiato
+
+- **iOS, il dettaglio orario passa al linguaggio del revamp.** Era l'ultima
+  schermata con la grafica di settembre: freccia indietro in un quadratino,
+  titolo grande in grassetto, testi a dimensione fissa e grigi fissi.
+  - **Navigazione:** è un foglio con la barra di sistema. Il titolo è il
+    dato e il sottotitolo il giorno. Il dato si cambia dal menu del titolo,
+    lo stesso gesto del nome della località in «Oggi». La «x» chiude.
+  - **Giorni:** pillole su due righe, sigla del giorno e numero, con il
+    giorno scelto pieno nell'accento della condizione.
+  - **Grafici:** una card per sezione. La lettura dell'ora è allineata a
+    sinistra come sulla curva di «Oggi»: valore grande, ora nell'accento,
+    contesto sotto. Le metriche con due grafici (pioggia, temporali)
+    intitolano ciascuna card. Il codice dei grafici non cambia, cambiano
+    solo font e colori degli assi, e la guida dell'ora selezionata prende
+    l'accento.
+  - **Testo e colori:** stili di testo di sistema (Dynamic Type) e colori
+    semantici, quindi chiaro e scuro funzionano senza eccezioni.
+
 ## [1.4.0] — 2026-11-29 (build 5)
 
 ### Aggiunto

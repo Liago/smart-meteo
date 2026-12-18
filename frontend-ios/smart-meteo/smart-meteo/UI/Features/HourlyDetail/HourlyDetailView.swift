@@ -137,107 +137,96 @@ struct HourlyDetailView: View {
     // MARK: - Body
 
     var body: some View {
-        ZStack {
-            theme.page.ignoresSafeArea()
-
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    header
+                VStack(alignment: .leading, spacing: 16) {
                     dayStrip
 
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(longDateLabel)
-                            .font(.duetUI(12, .medium))
-                            .foregroundColor(Duet.ink.opacity(0.45))
-                            .frame(maxWidth: .infinity, alignment: .center)
-
-                        if !hasAnyHour {
-                            Text("Dati orari non disponibili per questa data")
-                                .font(.duetUI(13))
-                                .foregroundColor(Duet.ink.opacity(0.5))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 40)
-                        } else {
-                            ForEach(metric.sections) { section in
-                                chartSection(section)
+                    if !hasAnyHour {
+                        ContentUnavailableView(
+                            "Dati orari non disponibili",
+                            systemImage: "clock.badge.questionmark",
+                            description: Text("Nessuna fonte ha previsioni ora per ora per questa data.")
+                        )
+                        .padding(.top, 40)
+                    } else {
+                        ForEach(metric.sections) { section in
+                            MeteoCard {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    // Il titolo della card serve solo quando le
+                                    // card sono più d'una: con un grafico solo
+                                    // ripeterebbe il titolo della schermata.
+                                    if metric.sections.count > 1 {
+                                        CardCaption(text: Self.sectionTitle(section, metric: metric), symbol: metric.systemImage)
+                                    }
+                                    chartSection(section)
+                                }
                             }
-
-                            metricsGrid
-                            closingNote
                         }
+
+                        metricsGrid
+
+                        Text("Tocca o trascina sul grafico per leggere un'ora. Cambia dato dal titolo in alto.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
                     }
-                    .padding(20)
-                    .background(
-                        RoundedRectangle(cornerRadius: Duet.rPanel).fill(Duet.surface)
-                    )
-                    .shadow(color: Duet.shadowCard, radius: 14, x: 0, y: 2)
-                    .padding(.horizontal, 16)
                 }
-                .padding(.vertical, 16)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+            }
+            .background(Duet.page)
+            .navigationTitle(metric.label)
+            .navigationSubtitle(longDateLabel)
+            .navigationBarTitleDisplayMode(.inline)
+            // Il dato si sceglie dal titolo, come la località in «Oggi»: è il
+            // menu del titolo di sistema, con la freccia accanto al nome.
+            .toolbarTitleMenu {
+                Picker("Dato", selection: $metric) {
+                    ForEach(HourlyMetric.allCases) { option in
+                        Label(option.label, systemImage: option.systemImage).tag(option)
+                    }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        HapticManager.light()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Chiudi")
+                }
             }
         }
+        .tint(theme.accent)
         .onChange(of: selectedDate) { _, _ in selectedHour = nil }
         // Nessun reset al cambio metrica: se l'utente ha scelto un'ora la tiene,
         // così può confrontare metriche diverse sullo stesso istante. Se invece
         // non ha scelto nulla, `defaultPoint` segue già la nuova metrica.
     }
 
-    /// Indietro a sinistra, titolo in serif.
-    ///
-    /// Il mockup mostra un titolo fisso «Dettaglio orario», ma qui il titolo è
-    /// il **nome della metrica** ed è anche il selettore: il ridisegno non aveva
-    /// considerato che questa schermata ne mostra sei (pioggia, temporali,
-    /// vento, umidità, percepita, UV), con il proprio registro e i propri test.
-    /// Toglierle per far posto a un titolo fisso sarebbe stato cancellare una
-    /// funzione con la scusa dell'impaginazione. Il serif e la disposizione
-    /// restano quelli del ridisegno.
-    private var header: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Button {
-                HapticManager.light()
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.duetUI(16, .semibold))
-                    .foregroundColor(theme.ink.opacity(0.8))
-                    .frame(width: 38, height: 38)
-                    .background(
-                        RoundedRectangle(cornerRadius: 13)
-                            .fill(Duet.control)
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Chiudi")
-
-            Menu {
-                Picker("Metrica", selection: $metric) {
-                    ForEach(HourlyMetric.allCases) { option in
-                        Label(option.label, systemImage: option.systemImage).tag(option)
-                    }
-                }
-            } label: {
-                HStack(spacing: 7) {
-                    Text(metric.label)
-                        .font(.duetDisplay(26))
-                        .foregroundColor(Duet.ink)
-                    Image(systemName: "chevron.down")
-                        .font(.duetUI(12, .semibold))
-                        .foregroundColor(Duet.ink.opacity(0.4))
-                }
-            }
-            .accessibilityLabel("Metrica: \(metric.label)")
-            .accessibilityHint("Tocca per cambiare il dato visualizzato")
-
-            Spacer(minLength: 0)
+    /// Il titolo della card quando la metrica ha più grafici.
+    static func sectionTitle(_ section: MetricSection, metric: HourlyMetric) -> String {
+        switch section.id {
+        case "mm": return "Quantità"
+        case "prob": return "Probabilità"
+        case "storm": return "Rischio temporali"
+        case "thunder_prob": return "Probabilità di tuono"
+        default: return metric.label
         }
-        .padding(.horizontal, 20)
     }
 
-    /// Pillole scorrevoli: sette giorni non stanno in larghezza senza
-    /// comprimersi fino a diventare illeggibili.
+    /// I sette giorni in pillole: sigla del giorno sopra, numero sotto.
+    ///
+    /// Scorrono in orizzontale perché su un iPhone stretto, o con il testo
+    /// ingrandito, sette pillole non stanno in larghezza senza comprimersi
+    /// fino a diventare illeggibili.
     private var dayStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 ForEach(days, id: \.self) { date in
                     let isSelected = date == selectedDate
                     let enabled = daysWithHours.contains(date)
@@ -245,28 +234,50 @@ struct HourlyDetailView: View {
                         HapticManager.selection()
                         withAnimation(.easeInOut(duration: 0.2)) { selectedDate = date }
                     } label: {
-                        Text(Self.pillLabel(date))
-                            .font(.duetUI(12, .bold))
-                            .foregroundColor(isSelected ? theme.ink : Duet.ink.opacity(0.5))
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 13)
-                            .background(
-                                RoundedRectangle(cornerRadius: Duet.rSmall)
-                                    .fill(isSelected ? theme.hero : Duet.surface)
-                            )
+                        VStack(spacing: 2) {
+                            Text(Self.pillLabel(date))
+                                .font(.caption.weight(.semibold))
+                                .opacity(isSelected ? 0.9 : 0.7)
+                            Text(Self.dayNumber(date))
+                                .font(.headline)
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(isSelected ? Color.white : Color.primary)
+                        .frame(minWidth: 50)
+                        .padding(.vertical, 8)
+                        .padding(.horizontal, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(isSelected ? theme.accent : Duet.surface)
+                        )
                     }
                     .buttonStyle(.plain)
                     .disabled(!enabled)
-                    .opacity(enabled ? 1 : 0.4)
+                    .opacity(enabled ? 1 : 0.35)
+                    .accessibilityLabel(Self.accessibleDay(date))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.vertical, 2)
         }
+        .scrollClipDisabled()
     }
 
     /// «Oggi» per il giorno corrente, altrimenti il giorno abbreviato.
     private static func pillLabel(_ date: String) -> String {
         date == todayKey ? "Oggi" : DailyRowsView.dayLabel(date)
+    }
+
+    /// «Oggi, 28» o «Domenica 29 novembre», per VoiceOver.
+    private static func accessibleDay(_ date: String) -> String {
+        let parser = DateFormatter()
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let d = parser.date(from: date) else { return date }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "it_IT")
+        f.dateFormat = "EEEE d MMMM"
+        let lungo = f.string(from: d)
+        return date == todayKey ? "Oggi, \(lungo)" : lungo
     }
 
     // MARK: - Griglia delle metriche
@@ -280,40 +291,31 @@ struct HourlyDetailView: View {
         let hour = activePoint?.forecast
 
         return LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-            spacing: 10
+            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+            spacing: 12
         ) {
-            metricTile("Temperatura", HourlySparklineView.formatTemp(hour?.temp))
-            metricTile("Probabilità pioggia", hour?.precipitationProb.map { "\(Int($0.rounded()))%" } ?? "—")
-            metricTile("Vento", HeroText.wind(hour?.windSpeed))
-            metricTile("Umidità", hour?.humidity.map { "\(Int($0.rounded()))%" } ?? "—")
+            metricTile("Temperatura", symbol: "thermometer.medium", HourlySparklineView.formatTemp(hour?.temp))
+            metricTile("Pioggia", symbol: "drop", hour?.precipitationProb.map { "\(Int($0.rounded()))%" } ?? "—")
+            metricTile("Vento", symbol: "wind", HeroText.wind(hour?.windSpeed))
+            metricTile("Umidità", symbol: "humidity", hour?.humidity.map { "\(Int($0.rounded()))%" } ?? "—")
         }
     }
 
-    private func metricTile(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label.uppercased())
-                .font(.duetUI(10, .semibold))
-                .tracking(1.0)
-                .foregroundColor(Duet.ink.opacity(0.45))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-
+    private func metricTile(_ label: String, symbol: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            CardCaption(text: label, symbol: symbol)
             Text(value)
-                .font(.duetUI(17, .bold))
-                .foregroundColor(Duet.ink)
+                .font(.title3.weight(.semibold))
                 .monospacedDigit()
+                .contentTransition(.numericText())
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Duet.surfaceInset))
-    }
-
-    private var closingNote: some View {
-        Text("Tocca il grafico per scorrere le ore.")
-            .font(.duetUI(11))
-            .foregroundColor(Duet.ink.opacity(0.45))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: Duet.rCard, style: .continuous)
+                .fill(Duet.surface)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Sezione di grafico
@@ -351,23 +353,35 @@ struct HourlyDetailView: View {
             // Cache scritta prima dell'introduzione del campo, o nessuna fonte
             // con questo dato per la località.
             Text(section.emptyMessage)
-                .font(.system(size: 12))
-                .foregroundColor(.gray)
-                .frame(maxWidth: .infinity)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
         } else {
             let domain = section.domain(values + secondaries)
             let point = activePoint
 
-            VStack(spacing: 4) {
-                Text(point.map { Self.hourRange($0.hour) } ?? "—")
-                    .font(.system(size: 13))
-                    .foregroundColor(.gray)
-                Text(section.headline(point?.forecast))
-                    .font(.system(size: 34, weight: .light))
-                    .foregroundStyle(.primary)
-                Text(section.caption(point?.forecast))
-                    .font(.system(size: 12))
-                    .foregroundColor(.gray)
+            VStack(alignment: .leading, spacing: 4) {
+                // La lettura dell'ora toccata, come sulla curva di «Oggi»:
+                // valore grande, ora nell'accento, contesto sotto.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(section.headline(point?.forecast))
+                            .font(.largeTitle.weight(.semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(point.map { Self.hourRange($0.hour) } ?? "—")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(theme.accent)
+                            .monospacedDigit()
+                    }
+                    Text(section.caption(point?.forecast))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                .padding(.bottom, 8)
 
                 ZStack {
                     Chart {
@@ -430,7 +444,7 @@ struct HourlyDetailView: View {
                         }
                         if let hour = point?.hour {
                             RuleMark(x: .value("Ora", hour))
-                                .foregroundStyle(Color.primary.opacity(0.35))
+                                .foregroundStyle(theme.accent.opacity(0.55))
                                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                         }
                     }
@@ -449,16 +463,16 @@ struct HourlyDetailView: View {
                             if let raw = value.as(Double.self), let label = section.gridLabel(raw) {
                                 AxisValueLabel {
                                     Text(label)
-                                        .font(.system(size: 9))
-                                        .foregroundColor(.gray)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
                         AxisMarks(values: section.bandValues(domain)) { value in
                             AxisValueLabel {
                                 Text(section.bandLabel(value.as(Double.self) ?? 0))
-                                    .font(.system(size: 9))
-                                    .foregroundColor(.gray)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -468,8 +482,11 @@ struct HourlyDetailView: View {
 
                     if let flatMessage = section.flatMessage, values.allSatisfy({ $0 == 0 }) {
                         Text(flatMessage)
-                            .font(.system(size: 13))
-                            .foregroundColor(.gray.opacity(0.7))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Duet.surface))
                             .allowsHitTesting(false)
                     }
                 }
@@ -481,8 +498,9 @@ struct HourlyDetailView: View {
         AxisMarks(values: [0, 6, 12, 18]) { value in
             AxisValueLabel {
                 Text(String(format: "%02d", value.as(Int.self) ?? 0))
-                    .font(.system(size: 9))
-                    .foregroundColor(.gray)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
         }
     }
@@ -496,18 +514,8 @@ struct HourlyDetailView: View {
 
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "it_IT")
-        formatter.dateFormat = "EEEE d MMMM yyyy"
+        formatter.dateFormat = "EEEE d MMMM"
         return formatter.string(from: date).capitalizedFirst
-    }
-
-    private static func weekdayNarrow(_ date: String) -> String {
-        let parser = DateFormatter()
-        parser.dateFormat = "yyyy-MM-dd"
-        guard let d = parser.date(from: date) else { return "" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "it_IT")
-        f.dateFormat = "EEEEE"
-        return f.string(from: d).uppercased()
     }
 
     private static func dayNumber(_ date: String) -> String {
@@ -517,7 +525,7 @@ struct HourlyDetailView: View {
     }
 
     private static func hourRange(_ hour: Int) -> String {
-        String(format: "%02d:00 - %02d:00", hour, (hour + 1) % 24)
+        String(format: "%02d–%02d", hour, (hour + 1) % 24)
     }
 }
 
