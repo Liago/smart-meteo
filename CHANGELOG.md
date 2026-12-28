@@ -13,6 +13,8 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+## [1.5.0] — 2026-12-28 (build 6)
+
 ### Aggiunto
 
 - **Claude nell'app iOS.** Dettagli, costi e configurazione in `docs/CLAUDE_AI.md`.
@@ -266,6 +268,7 @@ Il lavoro accumulato sotto `1.0 (1)`, in ordine cronologico inverso:
 Versione iniziale, mai incrementata: previsione aggregata da nove fonti,
 dashboard web, app iOS nativa e allerte meteo.
 
-[Non rilasciato]: https://github.com/Liago/smart-meteo/compare/v1.2.0...HEAD
+[Non rilasciato]: https://github.com/Liago/smart-meteo/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Liago/smart-meteo/releases/tag/v1.5.0
 [1.2.0]: https://github.com/Liago/smart-meteo/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Liago/smart-meteo/releases/tag/v1.1.0
