@@ -34,6 +34,7 @@ Poi `⌘U`.
 | `ActivitiesAndGardenTests` | Frasi degli indici lifestyle e motivo del consiglio sull'orto |
 | `MetricScaleTests` | La geometria delle barre del dettaglio orario: il fondo dell'asse non è zero, e i valori fuori scala restano dentro il grafico |
 | `UnitsTests` | Conversioni °C/°F, km-h/m-s/mph/nodi, mm/pollici — e che **le soglie non seguano l'unità di lettura** |
+| `BriefingTests` | Testi di Claude: decodifica, codici di errore, finestra della conversazione |
 | `TestSupport` | Decodifica da JSON e date relative a «oggi» |
 
 ## Due criteri, per chi aggiunge prove

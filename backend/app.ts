@@ -6,6 +6,7 @@ import { initializeAPNs } from './services/apns';
 import sourcesRouter from './routes/sources';
 import accuracyRouter from './routes/accuracy';
 import { alertsRouter } from './routes/alerts';
+import aiRouter from './routes/ai';
 import { requireAuth } from './middleware/auth';
 import { APP_BUILD, APP_VERSION, APP_VERSION_FULL } from './version';
 
@@ -78,7 +79,10 @@ app.get('/', (req: Request, res: Response) => {
 			'POST /api/alerts/subscribe',
 			'POST /api/alerts/unsubscribe',
 			'GET /api/alerts/active?lat=&lon=',
-			'POST /api/alerts/test-push'
+			'POST /api/alerts/test-push',
+			'GET /api/ai/status',
+			'GET /api/ai/briefing?lat=&lon=',
+			'POST /api/ai/chat'
 		],
 	});
 });
@@ -117,6 +121,7 @@ app.get('/api/version', (req: Request, res: Response) => {
 app.use('/api/sources', sourcesRouter);
 app.use('/api/accuracy', accuracyRouter);
 app.use('/api/alerts', alertsRouter);
+app.use('/api/ai', aiRouter);
 
 app.get('/api/forecast', async (req: Request, res: Response) => {
 	const lat = req.query.lat as string;

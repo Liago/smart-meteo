@@ -20,9 +20,14 @@ struct TodayView: View {
     /// leggono `UnitPrefs.shared` ma non possono osservarlo.
     @ObservedObject private var units = UnitPrefs.shared
     @EnvironmentObject var appState: AppState
+    /// I testi di Claude: arrivano dopo la previsione, che non li aspetta.
+    @ObservedObject private var briefingStore = BriefingStore.shared
+    /// Qui e non nel foglio, così chiudendolo la conversazione non si perde.
+    @StateObject private var chat = WeatherChatViewModel()
 
     @State private var isAlertsPresented = false
     @State private var isAirPresented = false
+    @State private var isChatPresented = false
     @State private var detail: HourlyDetailTarget?
     /// L'ora toccata sulla curva delle prossime ore.
     @State private var scrubIndex = 0
@@ -34,6 +39,17 @@ struct TodayView: View {
 
     private var condition: SkyCondition { SkyCondition.from(forecast?.current) }
     private var theme: WeatherTheme { WeatherTheme.of(condition) }
+
+    /// nil finché la previsione non c'è: prima non c'è niente da raccontare.
+    private var briefingKey: String? {
+        guard let forecast, let coordinate = appState.currentLocation?.coordinate else { return nil }
+        return "\(coordinate.latitude),\(coordinate.longitude),\(forecast.generatedAt)"
+    }
+
+    private var placeName: String? {
+        let name = appState.currentLocationName
+        return AppState.invalidLocationNames.contains(name) ? nil : name
+    }
 
     private var isFavorite: Bool { appState.isFavorite(name: appState.currentLocationName) }
     private var isHome: Bool { appState.homeLocation?.name == appState.currentLocationName }
@@ -72,6 +88,17 @@ struct TodayView: View {
             .navigationSubtitle(HeroText.subtitle(forecast))
             .toolbarTitleMenu { titleMenu }
             .toolbar {
+                if briefingStore.isEnabled, appState.currentLocation != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            HapticManager.light()
+                            isChatPresented = true
+                        } label: {
+                            Image(systemName: "text.bubble")
+                        }
+                        .accessibilityLabel("Chiedi a Claude")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         SettingsView()
@@ -89,10 +116,27 @@ struct TodayView: View {
         }
         .sheet(isPresented: $isAirPresented) {
             if let current = forecast?.current {
-                AirQualityDetailView(current: current)
+                AirQualityDetailView(current: current, explanation: briefingStore.briefing?.air)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
             }
+        }
+        .sheet(isPresented: $isChatPresented) {
+            if let coordinate = appState.currentLocation?.coordinate {
+                WeatherChatView(
+                    viewModel: chat,
+                    lat: coordinate.latitude,
+                    lon: coordinate.longitude,
+                    place: placeName
+                )
+                .environmentObject(appState)
+            }
+        }
+        // Una volta per previsione: cambia con la località e a ogni
+        // aggiornamento, e annulla da sola la richiesta precedente.
+        .task(id: briefingKey) {
+            guard briefingKey != nil, let coordinate = appState.currentLocation?.coordinate else { return }
+            await briefingStore.load(lat: coordinate.latitude, lon: coordinate.longitude)
         }
         .hourlyDetailSheet($detail, forecast: forecast, theme: theme)
         // Cambiando località il dito resta dov'era ma le ore no: senza questo
@@ -167,6 +211,12 @@ struct TodayView: View {
             NowcastCard(nextHour: nextHour, headline: headline)
         }
 
+        if let briefing = briefingStore.briefing {
+            BriefingCard(briefing: briefing)
+        } else if briefingStore.isLoading {
+            BriefingPlaceholder()
+        }
+
         let hours = HeroText.upcomingHours(forecast)
         if hours.count > 1 {
             HourlyCurveCard(
@@ -188,7 +238,11 @@ struct TodayView: View {
         }
 
         NavigationLink {
-            SourcesDetailView(sources: forecast.sourcesUsed, confidence: forecast.confidence)
+            SourcesDetailView(
+                sources: forecast.sourcesUsed,
+                confidence: forecast.confidence,
+                explanation: briefingStore.briefing?.sources
+            )
         } label: {
             SourcesSummaryRow(sources: forecast.sourcesUsed, confidence: forecast.confidence)
         }

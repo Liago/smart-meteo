@@ -32,7 +32,8 @@ smart-meteo/
 │   ├── routes/
 │   │   ├── sources.ts          # /api/sources
 │   │   ├── accuracy.ts         # /api/accuracy, /api/accuracy/recompute
-│   │   └── alerts.ts           # /api/alerts/* (subscribe, active, poll, health, rules)
+│   │   ├── alerts.ts           # /api/alerts/* (subscribe, active, poll, health, rules)
+│   │   └── ai.ts               # /api/ai/* (status, briefing, chat)
 │   ├── services/
 │   │   ├── supabase.ts         # Supabase client
 │   │   ├── apns.ts             # Apple push notifications
@@ -40,12 +41,18 @@ smart-meteo/
 │   │   ├── alertPoller.ts      # Background alert polling by subscription cluster
 │   │   ├── ruleProcessor.ts    # Personal threshold rules -> push (claim-then-send)
 │   │   ├── observations.ts     # Ground truth: observed temperatures (ERA5 archive, Meteostat)
+│   │   ├── claude.ts           # Anthropic client, model, shared style rules
+│   │   ├── briefing.ts         # Day story, 48h text, air, alerts, sources (one cached call)
+│   │   ├── weatherChat.ts      # Open questions: tool loop over forecast + archive
+│   │   ├── climate.ts          # ERA5 daily history from 1940, 1991-2020 normals, geocoding
+│   │   ├── aiStore.ts          # ai_cache + daily quota (Supabase)
 │   │   └── accuracy.ts         # Source MAE vs OBSERVED data -> dynamic weights
 │   ├── utils/
 │   │   ├── formatter.ts        # Data normalization (UnifiedForecast)
 │   │   ├── moon.ts             # Moon phase calculations
 │   │   ├── precipitation.ts    # mm aggregation (wet-fraction gate)
 │   │   ├── wind.ts             # Circular mean for direction, max for gusts
+│   │   ├── reliability.ts      # 48h periods, WMO likelihood terms, confidence + reasons
 │   │   ├── consensus.ts        # Source agreement -> confidence score
 │   │   ├── snow.ts             # Snow line, snow phase, frost risk
 │   │   ├── storm.ts            # CAPE + lifted index -> 0-100 storm risk
@@ -179,7 +186,7 @@ smart-meteo/
 │   └── functions/
 │       └── api.ts              # serverless-http wrapper for Express
 ├── supabase/
-│   └── migrations/             # 24 migration files (001-024)
+│   └── migrations/             # 25 migration files (001-025)
 ├── scripts/
 │   └── version.mjs             # Versioning: version.json -> tutti i derivati
 ├── version.json                # SORGENTE DI VERITÀ della versione (SemVer + build)
@@ -238,6 +245,7 @@ cd frontend-web && npm run build
 - Apple WeatherKit (JWT): `APPLE_TEAM_ID`, `APPLE_SERVICE_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`
 - Push notifications (APNs): `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID`, `APNS_PRODUCTION`
 - Scheduled alert polling: `CRON_SECRET` (guards `POST /api/alerts/poll`; without it the endpoint answers 503 rather than staying open)
+- Claude: `ANTHROPIC_API_KEY` (without it the AI features are off and hidden), optional `CLAUDE_MODEL`, `AI_BRIEFING_DAILY_LIMIT`, `AI_CHAT_USER_DAILY_LIMIT`, `AI_CHAT_DAILY_LIMIT`
 - `OPENMETEO_MODELS` (optional): comma-separated model ids to narrow the Open-Meteo models, or `off` to fall back to the single `best_match` source
 - `OPENMETEO_ENSEMBLE` (optional): ensemble model for the uncertainty band (default `icon_eu`), or `off` to drop the band
 - Open-Meteo Air Quality needs no key either: it supplies the European AQI, the pollutants and the CAMS pollen species
@@ -258,6 +266,9 @@ cd frontend-web && npm run build
 - `POST /api/alerts/subscribe` / `POST /api/alerts/unsubscribe` - Device push registration
 - `GET /api/alerts/active?lat=&lon=` - Active alerts for an area
 - `POST /api/alerts/poll` - Alert polling, guarded by the `X-Cron-Secret` header
+- `GET /api/ai/status` - Whether Claude is configured
+- `GET /api/ai/briefing?lat=&lon=` - Claude's texts for a location (public, 3h cache, daily cap)
+- `POST /api/ai/chat` - Open weather questions (auth required, per-user and overall daily caps)
 - `GET /api/accuracy` - Per-source MAE against observed temperatures, sample count, window and resulting weight multiplier (public read)
 - `POST /api/accuracy/recompute` - Daily verification job, guarded by `X-Cron-Secret`
 - `GET /api/alerts/health` - APNs status, subscription count, 24h delivery stats
@@ -274,7 +285,7 @@ cd frontend-web && npm run build
   timers: since the day strip drops past days, a suite with dates hardcoded in the past would
   have started failing on a calendar date rather than on a code change
 - Framework: Jest 30 + React Testing Library + ts-jest, jsdom environment
-- Backend tests: `cd backend && npm test` - **611 tests in 29 suites** (Jest + ts-jest,
+- Backend tests: `cd backend && npm test` - **667 tests in 32 suites** (Jest + ts-jest,
   node environment). `__tests__/utils/` for the pure aggregation functions,
   `__tests__/connectors/` for the 9 providers (axios-mock-adapter, fixtures as builders
   in `__tests__/fixtures/providers.ts`), `__tests__/engine/` for the aggregation with
@@ -292,7 +303,7 @@ cd frontend-web && npm run build
   The backend API is never contacted: every scenario starts from a known response built
   in `e2e/fixtures/api.ts`. Set `CHROMIUM_PATH` where Playwright browsers cannot be
   downloaded. `e2e/` is excluded from Jest
-- iOS tests live in `frontend-ios/smart-meteo/smart-meteoTests/` (XCTest, 7 files: forecast
+- iOS tests live in `frontend-ios/smart-meteo/smart-meteoTests/` (XCTest, including `BriefingTests`; forecast
   decoding, hourly window, sky, sea, solar, activities + garden, units). They need a **Unit Testing
   Bundle target created once in Xcode**, named to match the folder so the synchronized group
   picks the files up — see that folder's `README.md`. The pbxproj was deliberately not hand-edited
@@ -350,6 +361,7 @@ cd frontend-web && npm run build
 - **La versione ha una sorgente sola e tutto il resto è derivato** (`version.json` + `scripts/version.mjs`): il progetto dichiarava una versione in nove posti — tre `package.json`, tre `package-lock.json`, il `project.pbxproj` e due moduli TypeScript — e in nessuno la dichiarava davvero, perché è rimasta a **1.0 (1) per centoquattordici commit**, dal primo all'ultimo. Il difetto non si vede: un numero fermo è comunque un numero plausibile, e se ne accorge solo chi deve legare una segnalazione a un rilascio, cioè nel momento peggiore. Ora `npm run version:bump -- minor` scrive `version.json` e riversa tutto il resto in un colpo solo. Tre scelte da non disfare: **la build non si azzera mai** — è monotona per tutta la vita dell'app, perché App Store Connect rifiuta un `CFBundleVersion` già caricato e azzerarla a ogni `minor` lo fa scoprire a metà di un upload; **niente incremento automatico dentro Xcode** (una fase di build con `agvtool` sporca il diff a ogni ⌘R e fa divergere la build iOS da quelle di backend e web, che sono lo *stesso* rilascio); e i due moduli TypeScript sono **generati e versionati**, non letti a runtime da `version.json` — il backend gira impacchettato da esbuild e il web come bundle Next, e in nessuno dei due quel file esiste sul disco al momento della richiesta. Su iOS non c'è nulla da scrivere a mano: `GENERATE_INFOPLIST_FILE = YES`, quindi `MARKETING_VERSION` e `CURRENT_PROJECT_VERSION` *diventano* `CFBundleShortVersionString` e `CFBundleVersion`, e sono **quattro** blocchi (app e widget × Debug e Release) che devono muoversi insieme, o l'archivio viene rifiutato per un widget rimasto indietro. Dettagli e procedura di rilascio in `docs/VERSIONING.md`
 - **`version:check` gira dentro le suite, non solo a mano**: un meccanismo di sincronizzazione volontario si rompe sempre allo stesso modo — qualcuno corregge il file derivato invece della sorgente — e si rompe in silenzio. Il controllo è in `backend/__tests__/version.test.ts` e in `frontend-web/__tests__/version.test.tsx`, e **delega allo script vero** invece di riscriverne il confronto: una seconda implementazione sarebbe una seconda cosa da tenere allineata, e passerebbe mentre `sync` scrive qualcos'altro — esattamente il difetto che il test esiste per escludere. Anche i `package-lock.json` sono fra i derivati, benché generati da npm: al primo `npm install` npm li riallinea da solo al `package.json`, quindi ignorarli significherebbe lasciare tre file che cambiano da soli nel commit di qualcun altro, in mezzo a modifiche che non c'entrano
 - **Aggregation rules that are not a plain mean** live in `backend/utils/`: circular mean for wind direction, max for gusts, wet-fraction-gated mean for mm, weighted standard deviation for the confidence score. All pure functions with their own test suites
+- **Claude writes, the backend decides** (`docs/CLAUDE_AI.md`): numbers, WMO likelihood terms, confidence levels and the departure from the climate normal are computed in `utils/reliability.ts` and `services/briefing.ts`; the model only supplies prose, and ids it invents are dropped. The briefing endpoint is public and its cache is shared, so it accepts **coordinates only** — any free text from a client would end up in other people's screens. The alert signature is part of the cache key, or a new warning would go unexplained for three hours. Quotas **fail closed**: if the counter does not answer, no request leaves. In the chat every figure must come from a tool, never from the model's memory
 - **Supabase RLS** is enabled on all database tables for row-level security
 - **SWR** is used for client-side data fetching with 5-minute refresh intervals
 - **Location management** uses localStorage for guests with automatic Supabase sync on login
@@ -368,9 +380,9 @@ cd frontend-web && npm run build
 ## Database
 
 - Supabase (PostgreSQL) with schema in `backend/supabase_schema.sql`
-- 24 migrations in `supabase/migrations/` (001-024): extensions, tables, RLS policies, indexes, triggers, source seeds, `full_data` cache column, source accuracy, WeatherKit, push notifications, alert enhancement, delivery log, alert location, per-device dedup, Open-Meteo model sources, accuracy samples, personal alert rules
-- The next free migration number is **025**
-- Main tables: `sources`, `locations`, `raw_forecasts`, `smart_forecasts`, `profiles`, `source_accuracy`, `accuracy_samples`, `alert_subscriptions`, `weather_alerts`, `alert_delivery_log`, `alert_rules`, `alert_rule_hits`
+- 25 migrations in `supabase/migrations/` (001-025): extensions, tables, RLS policies, indexes, triggers, source seeds, `full_data` cache column, source accuracy, WeatherKit, push notifications, alert enhancement, delivery log, alert location, per-device dedup, Open-Meteo model sources, accuracy samples, personal alert rules, Claude cache and quotas
+- The next free migration number is **026**
+- Main tables: `sources`, `locations`, `raw_forecasts`, `smart_forecasts`, `profiles`, `source_accuracy`, `accuracy_samples`, `alert_subscriptions`, `weather_alerts`, `alert_delivery_log`, `alert_rules`, `alert_rule_hits`, `ai_cache`, `ai_usage`
 - `upsert_location` utility function for location management
 - Automatic `updated_at` triggers on all tables
 
@@ -397,6 +409,8 @@ WeatherCondition   // 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | '
 ```
 
 ## Recent Implementations
+
+- **Claude nell'app iOS** (2026-12-28, backend + iOS): racconto della giornata, previsione descrittiva a 48 ore con fiducia per fascia, spiegazioni di aria, allerte e fonti, domande aperte sullo storico dal 1940. In iOS: `Services/ClaudeService.swift` (chiamate e `BriefingStore`), `UI/Features/Claude/` (scheda, dettaglio 48 ore, chat), `Models/Briefing.swift`. La chat chiede accesso e consenso prima del primo invio. Migrazione 025 provata su Postgres 16 locale; **niente Swift compilato e nessuna chiamata reale a Claude** da qui. Costi, limiti e attivazione in `docs/CLAUDE_AI.md`.
 
 - **Web: Personalizza, impostazioni su telefono, errore medio delle fonti — rilascio 1.4.0 (build 5)** (2026-11-29): le tre cose rimaste fuori dal revamp. Nuove suite `sources` e casi in `dashboard`; due scenari E2E (Aspetto forzato che sopravvive al ricaricamento, scheda spenta che sparisce da Per te). Corretto durante i test un caso che avrei spedito: con zero schede dal backend la griglia diceva «Hai nascosto tutte le schede».
 - **Revamp completo della UI web, rilascio 1.3.0 (build 4)** (2026-11-29): dal canvas di design «Smart Meteo Web — Revamp», approvato prima del codice. Tema chiaro + scuro di sistema con la voce «Aspetto»; barra laterale e barra dei tab con la stessa mappa dell'app iOS; Oggi ricomposto (temperatura sul fondo pagina, allerte e nowcast accanto, ore con le temperature sotto la curva, sei riquadri che aprono il dettaglio orario sulla loro metrica, sole e luna nella stessa scheda, affidabilità in Oggi); Settimana a elenco + dettaglio; nuova sezione Località; gestione fonti a tabella con `role="switch"`; accesso con pulsante spento a campi vuoti ed errori tradotti. Rimossi `CurrentWeather`, `ForecastDetails`, `SunWindCard`, `MoonCard`, `SegmentedTabs` e l'`AlertBadge` nell'intestazione. Verificato con Jest (315 test), lint, typecheck e l'intera suite E2E (116 scenari, desktop e telefono), più screenshot in chiaro e scuro e una `next build` di produzione riuscita (il layout non usa più `next/font`, quindi il blocco su `fonts.googleapis.com` qui non scatta).

@@ -134,6 +134,8 @@ enum AirPollutant: String, CaseIterable, Identifiable {
 /// vera: «32 µg/m³» da solo non dice se è tanto.
 struct AirQualityDetailView: View {
     let current: ForecastCurrent
+    /// La spiegazione di Claude, quando c'è.
+    var explanation: String? = nil
 
     @Environment(\.dismiss) private var dismiss
 
@@ -168,6 +170,16 @@ struct AirQualityDetailView: View {
                         }
                         .padding(.vertical, 6)
                         .accessibilityElement(children: .combine)
+                    }
+                }
+
+                if let explanation {
+                    Section {
+                        Text(explanation)
+                    } header: {
+                        Text("Che aria si respira")
+                    } footer: {
+                        Text("Testo scritto da Claude. Non sostituisce il parere di un medico.")
                     }
                 }
 

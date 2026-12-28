@@ -10,6 +10,7 @@ struct WeatherAlertsView: View {
     let alerts: [WeatherAlert]
 
     @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var briefingStore = BriefingStore.shared
     @State private var expandedAlertId: String?
 
     var body: some View {
@@ -28,6 +29,7 @@ struct WeatherAlertsView: View {
                             AlertCardView(
                                 alert: alert,
                                 isExpanded: expandedAlertId == alert.id,
+                                explained: briefingStore.alert(alert.id),
                                 onTap: {
                                     HapticManager.light()
                                     withAnimation(Duet.section) {
@@ -94,6 +96,8 @@ struct WeatherAlertsView: View {
 struct AlertCardView: View {
     let alert: WeatherAlert
     let isExpanded: Bool
+    /// La spiegazione di Claude. Sta sopra il bollettino e non lo sostituisce.
+    var explained: BriefingAlert? = nil
     let onTap: () -> Void
 
     var body: some View {
@@ -133,6 +137,19 @@ struct AlertCardView: View {
                         .font(.body.weight(.medium))
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let explained {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(explained.explanation)
+                        Text(explained.advice).fontWeight(.medium)
+                        Text("In parole semplici, da Claude. Vale il bollettino ufficiale qui sotto.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
 
                 facts

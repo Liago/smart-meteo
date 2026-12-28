@@ -13,6 +13,20 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- **Claude nell'app iOS.** Dettagli, costi e configurazione in `docs/CLAUDE_AI.md`.
+  - **La giornata:** in «Oggi» una scheda racconta il tempo da adesso in poi.
+    Un tocco apre la previsione descrittiva a 48 ore, divisa in fasce, con la
+    fiducia di ciascuna e il confronto con la media 1991-2020.
+  - **Spiegazioni:** l'aria, le allerte e l'accordo fra le fonti, ciascuna
+    nella propria schermata. Il bollettino ufficiale resta sempre visibile.
+  - **Domande aperte:** «Nel 1985 oggi com'era il tempo a Rimini?», con dati
+    dal 1940. Serve l'accesso, e c'è un limite giornaliero.
+- **Backend:** `GET /api/ai/status`, `GET /api/ai/briefing`,
+  `POST /api/ai/chat` e la migrazione 025. Senza `ANTHROPIC_API_KEY` tutto
+  resta spento e l'app non mostra nulla.
+
 ### Cambiato
 
 - **iOS, il dettaglio orario passa al linguaggio del revamp.** Era l'ultima

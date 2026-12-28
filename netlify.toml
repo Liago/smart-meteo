@@ -42,6 +42,9 @@
 # - WEATHERAPI_KEY
 # - ACCUWEATHER_API_KEY
 #
+# Claude (facoltativa: senza, i testi e le domande restano spenti):
+# - ANTHROPIC_API_KEY (segnarla come segreta, ambito Functions)
+#
 # CORS (OBBLIGATORIO in produzione):
 # - FRONTEND_URL = https://<tuo-progetto>.vercel.app
 #

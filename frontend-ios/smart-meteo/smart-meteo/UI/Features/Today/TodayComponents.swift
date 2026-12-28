@@ -524,6 +524,8 @@ struct SourcesSummaryRow: View {
 struct SourcesDetailView: View {
     let sources: [String]
     let confidence: ConfidenceIndex?
+    /// Dove le fonti divergono, scritto da Claude.
+    var explanation: String? = nil
 
     var body: some View {
         List {
@@ -539,6 +541,16 @@ struct SourcesDetailView: View {
                     Text("Concordanza")
                 } footer: {
                     Text("Il punteggio misura quanto le fonti sono d'accordo sulla stessa previsione. Un punteggio senza il suo intervallo è un voto, non una misura.")
+                }
+            }
+
+            if let explanation {
+                Section {
+                    Text(explanation)
+                } header: {
+                    Text("Che cosa significa")
+                } footer: {
+                    Text("Testo scritto da Claude.")
                 }
             }
 
