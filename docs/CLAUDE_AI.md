@@ -2,14 +2,14 @@
 
 ## Che cosa fa
 
-| Funzione | Dove su iOS | Accesso |
+| Funzione | Dove (iOS e web) | Accesso |
 | --- | --- | --- |
 | Racconto della giornata e confronto con la media 1991-2020 | Oggi, scheda «La giornata» | tutti |
 | Previsione descrittiva a 48 ore, con la fiducia per fascia | tocco sulla scheda | tutti |
 | Spiegazione dell'aria | Oggi › Qualità aria | tutti |
-| Allerte in parole semplici, sopra il bollettino | foglio Allerte | tutti |
-| Dove le fonti concordano o divergono | Oggi › Fonti dati | tutti |
-| Domande aperte: previsione, storico dal 1940, consigli su corsa, bucato, orto | Oggi, fumetto in alto | con accesso |
+| Allerte in parole semplici, sopra il bollettino | iOS: foglio Allerte. Web: allerta espansa | tutti |
+| Dove le fonti concordano o divergono | iOS: Oggi › Fonti dati. Web: Fonti | tutti |
+| Domande aperte: previsione, storico dal 1940, consigli su corsa, bucato, orto | iOS: Oggi, fumetto in alto. Web: scheda «La giornata» | con accesso |
 
 ## Attivazione
 
@@ -78,7 +78,7 @@ calcolano una volta per località e data, poi restano in cache.
 - **Testi:** solo dati meteo. Né coordinate né nome della località; le allerte
   possono però nominare la zona.
 - **Domande:** la conversazione, il nome e le coordinate della località sullo
-  schermo. L'app chiede il consenso prima del primo invio. Il backend non
+  schermo. App e web chiedono il consenso prima del primo invio. Il backend non
   salva le conversazioni.
 
 Claude Opus 5.6 richiede che Anthropic conservi i dati per 30 giorni. Prima di

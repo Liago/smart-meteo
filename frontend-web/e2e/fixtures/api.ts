@@ -62,6 +62,8 @@ function buildMinutes(rainFrom: number | null, rainTo = 60) {
 }
 
 export interface ForecastOptions {
+	/** I testi di Claude; null = attivo ma senza racconto; assente = spento. */
+	briefing?: Record<string, unknown> | null;
 	/** Rimuove la banda di incertezza, come quando l'ensemble non risponde. */
 	withoutBand?: boolean;
 	/** Minuto da cui inizia a piovere nel nowcast; null = ora asciutta. */
@@ -251,6 +253,23 @@ export function buildForecast(options: ForecastOptions = {}) {
 	return forecast;
 }
 
+/** I testi di Claude, nella forma di `GET /api/ai/briefing`. */
+export const BRIEFING = {
+	generated_at: new Date().toISOString(),
+	title: 'Pioggia nel pomeriggio',
+	day: 'La mattina resta asciutta. Dal pomeriggio la pioggia è probabile (80%) e il vento rinforza.',
+	comparison: 'La massima è 3 gradi sopra la media del periodo.',
+	reliability: 'Per oggi la previsione è solida. Domani le fonti divergono sulla pioggia.',
+	periods: [
+		{ id: '0-pomeriggio', label: 'Oggi, pomeriggio', text: 'Pioggia probabile, con vento teso.', temp_min: 17, temp_max: 21, precipitation_prob: 80, gust_kmh: 55, confidence: 'alta', reasons: [] },
+		{ id: '1-mattina', label: 'Domani, mattina', text: 'Nuvole e qualche schiarita.', temp_min: 15, temp_max: 19, precipitation_prob: 45, gust_kmh: 20, confidence: 'media', reasons: ['la pioggia è in bilico'] },
+	],
+	air: 'Aria discreta: si può stare fuori senza problemi.',
+	sources: 'Le fonti concordano sulla temperatura e divergono sull’ora della pioggia.',
+	alerts: [{ id: 'allerta-1', explanation: 'Vento forte sulla costa fino a sera.', advice: 'Evita i moli.' }],
+	normal: { period: '1991-2020', years: 30, temp_max: 18, temp_min: 11, wet_days_percent: 30 },
+};
+
 export const SOURCES = {
 	sources: [
 		{ id: 'apple_weatherkit', name: 'Apple WeatherKit', weight: 1.2, active: true, description: 'Dati ufficiali forniti da Apple', lastError: null, lastResponseMs: 180 },
@@ -277,6 +296,13 @@ export async function mockApi(page: Page, options: ForecastOptions = {}) {
 	await page.route('**/api/sources', (route) => route.fulfill({ json: SOURCES }));
 
 	await page.route('**/api/alerts/active*', (route) => route.fulfill({ json: { alerts: [] } }));
+
+	await page.route('**/api/ai/status', (route) => route.fulfill({ json: { enabled: options.briefing !== undefined } }));
+	await page.route('**/api/ai/briefing*', (route) =>
+		options.briefing
+			? route.fulfill({ json: options.briefing })
+			: route.fulfill({ status: 503, json: { code: 'unavailable', error: 'Servizio momentaneamente non disponibile' } })
+	);
 
 	await page.route('**/api/health', (route) => route.fulfill({ json: { status: 'ok' } }));
 

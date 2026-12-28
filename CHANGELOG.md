@@ -13,6 +13,18 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Aggiunto
+
+- **Claude anche sul web,** con le stesse funzioni dell'app iOS: la giornata
+  raccontata in «Oggi», le prossime 48 ore con la fiducia di ogni fascia, le
+  spiegazioni di aria, allerte e fonti, e le domande aperte per chi ha
+  l'accesso. Senza `ANTHROPIC_API_KEY` sul backend non compare nulla.
+
+### Cambiato
+
+- **Web:** quando c'è il racconto di Claude, la scheda a fasce mostra solo i
+  consigli. Se il racconto manca, torna intera.
+
 ## [1.5.0] — 2026-12-28 (build 6)
 
 ### Aggiunto

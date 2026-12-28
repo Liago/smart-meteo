@@ -11,6 +11,8 @@ interface DayNarrativeProps {
 	hourly?: HourlyForecast[];
 	daily?: DailyForecast[];
 	astronomy?: AstronomyData;
+	/** Solo i consigli: la giornata è già raccontata dalla scheda di Claude. */
+	adviceOnly?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ interface DayNarrativeProps {
  * «Domani» non sta più qui: dal revamp è la riga sotto la temperatura, che
  * apre la settimana — la domanda viene subito dopo «che tempo fa adesso».
  */
-export default function DayNarrative({ current, hourly, daily, astronomy }: DayNarrativeProps) {
+export default function DayNarrative({ current, hourly, daily, astronomy, adviceOnly = false }: DayNarrativeProps) {
 	const narrative = useMemo(
 		() => buildDayNarrative({ current, hourly, daily, astronomy }),
 		[current, hourly, daily, astronomy]
@@ -35,13 +37,14 @@ export default function DayNarrative({ current, hourly, daily, astronomy }: DayN
 	if (!narrative) return null;
 
 	const { parts, advice } = narrative;
+	if (adviceOnly && advice.length === 0) return null;
 	const upcoming = parts.filter((p) => !p.isPast);
 	const visible = upcoming.length > 0 ? upcoming : parts.slice(-1);
 
 	return (
-		<section className="glass p-5" style={{ color: 'var(--color-duet-ink)' }} aria-label="Racconto della giornata">
+		<section className="glass p-5" style={{ color: 'var(--color-duet-ink)' }} aria-label={adviceOnly ? 'Consigli' : 'Racconto della giornata'}>
 			<div className="flex flex-wrap gap-x-8 gap-y-5">
-				<div className="flex min-w-[260px] flex-[1_1_340px] flex-col gap-3">
+				{!adviceOnly && <div className="flex min-w-[260px] flex-[1_1_340px] flex-col gap-3">
 					<h2 className="card-label m-0">La giornata</h2>
 					<ul className="m-0 flex list-none flex-col gap-3.5 p-0">
 						{visible.map((part) => (
@@ -56,7 +59,7 @@ export default function DayNarrative({ current, hourly, daily, astronomy }: DayN
 							</li>
 						))}
 					</ul>
-				</div>
+				</div>}
 
 				{advice.length > 0 && (
 					<div className="flex min-w-[240px] flex-[1_1_300px] flex-col gap-3">

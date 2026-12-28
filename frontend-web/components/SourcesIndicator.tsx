@@ -6,6 +6,8 @@ import type { ConfidenceIndex } from '@/lib/types';
 interface SourcesIndicatorProps {
   sources: string[];
   confidence?: ConfidenceIndex | null;
+  /** Dove le fonti divergono e che cosa cambia, scritto da Claude. */
+  explanation?: string | null;
 }
 
 const confidenceLabels: Record<ConfidenceIndex['level'], string> = {
@@ -61,7 +63,7 @@ const sourceNames: Record<string, string> = {
   'meteostat': 'Meteostat',
 };
 
-export default function SourcesIndicator({ sources, confidence }: SourcesIndicatorProps) {
+export default function SourcesIndicator({ sources, confidence, explanation }: SourcesIndicatorProps) {
   if (sources.length === 0) return null;
 
   // Intervallo fra la fonte più fredda e la più calda: è il modo più concreto
@@ -101,6 +103,13 @@ export default function SourcesIndicator({ sources, confidence }: SourcesIndicat
               Temperatura prevista fra {Math.round(tempRange.min)}° e {Math.round(tempRange.max)}°
             </span>
           )}
+        </div>
+      )}
+
+      {explanation && (
+        <div className="mb-4 flex flex-col gap-1">
+          <p className="m-0 max-w-[75ch] text-[15px] leading-relaxed">{explanation}</p>
+          <p className="m-0 text-xs" style={{ color: 'var(--color-duet-muted)' }}>Testo scritto da Claude.</p>
         </div>
       )}
 

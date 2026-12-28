@@ -15,6 +15,8 @@ interface ConditionTilesProps {
 	today?: DailyForecast;
 	/** Apre il dettaglio orario su una metrica. */
 	onOpenMetric?: (metric: MetricId) => void;
+	/** La spiegazione dell'aria scritta da Claude. */
+	airExplanation?: string | null;
 }
 
 /** Le direzioni brevi del backend (N, NE, SO…) per esteso, come si dicono. */
@@ -108,7 +110,7 @@ function Tile({ icon, label, value, unit, unitClassName, note, scale, onClick, a
 
 const ICON = 'h-[15px] w-[15px]';
 
-export default function ConditionTiles({ current, today, onOpenMetric }: ConditionTilesProps) {
+export default function ConditionTiles({ current, today, onOpenMetric, airExplanation }: ConditionTilesProps) {
 	const [airOpen, setAirOpen] = useState(false);
 	const open = (metric: MetricId) => (onOpenMetric ? () => onOpenMetric(metric) : undefined);
 
@@ -222,7 +224,7 @@ export default function ConditionTiles({ current, today, onOpenMetric }: Conditi
 					</>
 				}
 			>
-				{current.air_quality && <AirQualityPanel data={current.air_quality} />}
+				{current.air_quality && <AirQualityPanel data={current.air_quality} explanation={airExplanation} />}
 			</Modal>
 		</>
 	);

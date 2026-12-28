@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { AlertTriangle, ChevronDown, ChevronUp, X, Shield } from 'lucide-react';
-import type { WeatherAlert } from '@/lib/types';
+import type { BriefingAlert, WeatherAlert } from '@/lib/types';
 
 interface WeatherAlertsProps {
 	alerts: WeatherAlert[];
+	/** Le spiegazioni di Claude, abbinate per id. */
+	explanations?: BriefingAlert[];
 }
 
 // Stessa gerarchia cromatica delle System Colors iOS per la severity:
@@ -48,7 +50,7 @@ function formatAlertTime(isoString: string): string {
 	}
 }
 
-export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
+export default function WeatherAlerts({ alerts, explanations }: WeatherAlertsProps) {
 	const [dismissed, setDismissed] = useState<Set<string>>(new Set());
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -67,6 +69,7 @@ export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
 				{sorted.map(alert => {
 					const styles = getSeverityStyles(alert.severity);
 					const isExpanded = expandedId === alert.id;
+					const explained = explanations?.find(e => e.id === alert.id);
 
 					return (
 						<motion.div
@@ -115,6 +118,16 @@ export default function WeatherAlerts({ alerts }: WeatherAlertsProps) {
 												className="mt-2 text-sm leading-relaxed"
 												style={{ color: styles.text }}
 											>
+												{/* Sopra il bollettino, mai al suo posto */}
+												{explained && (
+													<div className="mb-3 flex flex-col gap-1">
+														<p className="m-0">{explained.explanation}</p>
+														<p className="m-0 font-semibold">{explained.advice}</p>
+														<p className="m-0 text-xs" style={{ color: 'var(--color-duet-muted)' }}>
+															In parole semplici, da Claude. Vale il bollettino ufficiale qui sotto.
+														</p>
+													</div>
+												)}
 												{alert.description}
 											</motion.div>
 										)}

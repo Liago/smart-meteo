@@ -26,13 +26,16 @@ import AppShell from '@/components/shell/AppShell';
 import BrandMark from '@/components/shell/BrandMark';
 import Modal from '@/components/ui/Modal';
 import MetricSelect from '@/components/ui/MetricSelect';
+import TodayBriefing from '@/components/claude/TodayBriefing';
+import WeatherChat from '@/components/claude/WeatherChat';
 import AppVersion from '@/components/AppVersion';
 import type { MetricId } from '@/lib/metrics';
 import { NO_DATA_TABS, availableTabs, rankInsights, weekDays, type TabId } from '@/lib/dashboard';
 import { useHiddenInsights } from '@/lib/forYouPrefs';
 import { buildDayNarrative } from '@/lib/narrative';
 import { useDashboardTab } from '@/lib/useDashboardTab';
-import { useForecast, useAlerts } from '@/lib/hooks';
+import { useAiEnabled, useAlerts, useBriefing, useForecast } from '@/lib/hooks';
+import { useWeatherChat } from '@/lib/useWeatherChat';
 import type { AstronomyData, WeatherAlert } from '@/lib/types';
 import { useLocations } from '@/lib/useLocations';
 
@@ -74,6 +77,7 @@ export default function Home() {
 	/** Fogli aperti: «Personalizza» di Per te e le impostazioni del telefono. */
 	const [customizeOpen, setCustomizeOpen] = useState(false);
 	const [settingsOpen, setSettingsOpen] = useState(false);
+	const [chatOpen, setChatOpen] = useState(false);
 	const [hiddenInsights, setInsightVisible] = useHiddenInsights();
 
 	const {
@@ -97,6 +101,12 @@ export default function Home() {
 	  altrimenti ogni render ne creerebbe una lista nuova.
 	*/
 	const { data, error, isLoading, mutate } = useForecast(coords?.lat ?? null, coords?.lon ?? null);
+
+	// I testi di Claude arrivano dopo la previsione, che non li aspetta: chiesti
+	// insieme, il backend la calcolerebbe due volte.
+	const aiEnabled = useAiEnabled();
+	const { briefing, isLoading: isBriefingLoading } = useBriefing(aiEnabled && data != null, coords?.lat ?? null, coords?.lon ?? null);
+	const chat = useWeatherChat();
 
 	const tabs = useMemo(() => (data ? availableTabs(data, undefined, hiddenInsights) : NO_DATA_TABS), [data, hiddenInsights]);
 	const [tab, setTab] = useDashboardTab(tabs);
@@ -355,12 +365,16 @@ export default function Home() {
 									<div className="flex min-w-0 flex-col gap-4">
 										{allAlerts.length > 0 && (
 											<div id="dashboard-alerts">
-												<WeatherAlerts alerts={allAlerts} />
+												<WeatherAlerts alerts={allAlerts} explanations={briefing?.alerts} />
 											</div>
 										)}
 										<NextHourPrecipitation data={data.forecastNextHour} />
 									</div>
 								</div>
+
+								{aiEnabled && (
+									<TodayBriefing briefing={briefing} isLoading={isBriefingLoading} onAsk={() => setChatOpen(true)} />
+								)}
 
 								{data.hourly && (
 									<HourlyForecast
@@ -375,9 +389,16 @@ export default function Home() {
 									current={data.current}
 									today={today}
 									onOpenMetric={data.hourly ? (metric) => openDetail(todayKey, metric) : undefined}
+									airExplanation={briefing?.air}
 								/>
 
-								<DayNarrative current={data.current} hourly={data.hourly} daily={data.daily} astronomy={data.astronomy} />
+								<DayNarrative
+									current={data.current}
+									hourly={data.hourly}
+									daily={data.daily}
+									astronomy={data.astronomy}
+									adviceOnly={briefing != null}
+								/>
 
 								<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 									<SunMoonCard astronomy={data.astronomy} />
@@ -403,7 +424,7 @@ export default function Home() {
 
 						{tab === 'fonti' && (
 							<>
-								<SourcesIndicator sources={data.sources_used} confidence={data.confidence} />
+								<SourcesIndicator sources={data.sources_used} confidence={data.confidence} explanation={briefing?.sources} />
 								<Link
 									href="/sources"
 									className="glass dt-card-link flex items-center gap-4 p-5 no-underline"
@@ -461,6 +482,11 @@ export default function Home() {
 							<AppVersion />
 						</p>
 					</>
+				)}
+				{place && (
+					<Modal isOpen={chatOpen} onClose={() => setChatOpen(false)} title="Chiedi a Claude">
+						<WeatherChat chat={chat} place={{ lat: place.lat, lon: place.lon, name: place.name || null }} />
+					</Modal>
 				)}
 				{/*
 				  Le impostazioni del telefono: la barra laterale lì non c'è, e con

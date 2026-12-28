@@ -80,6 +80,7 @@ smart-meteo/
 │   ├── components/
 │   │   ├── shell/AppShell.tsx   # Sidebar (desktop) + tab bar (phone), ThemePicker «Aspetto», BrandMark
 │   │   ├── today/               # TodayHero, ConditionTiles (6 tiles + AQI modal), SunMoonCard, ReliabilityCard
+│   │   ├── claude/              # TodayBriefing (card in «Oggi»), BriefingDetail (48h), WeatherChat
 │   │   ├── WeekView.tsx         # «Settimana»: day list on the week's scale + selected-day detail
 │   │   ├── LocationsPanel.tsx   # «Località»: search, current position, home + favourites with actions
 │   │   ├── NextHourPrecipitation.tsx # Minute-by-minute nowcast (WeatherKit)
@@ -116,7 +117,9 @@ smart-meteo/
 │   │   ├── theme.ts / theme-boot.ts # «Aspetto» (auto/light/dark) + the pre-paint <head> script
 │   │   ├── astro.ts            # Sun progress, day length, moon lit path (pure, tested)
 │   │   ├── forYouPrefs.ts      # Hidden «Per te» cards in localStorage (useSyncExternalStore)
-│   │   ├── hooks.ts            # SWR hooks (useForecast, useSources)
+│   │   ├── claude.ts           # Claude: error wording, chat window, period texts (pure, mirrors iOS)
+│   │   ├── useWeatherChat.ts   # Conversation state (per user), consent, session
+│   │   ├── hooks.ts            # SWR hooks (useForecast, useSources, useAiEnabled, useBriefing)
 │   │   ├── useLocations.ts     # Location management (localStorage + Supabase sync)
 │   │   ├── weather-utils.ts    # Condition labels/icons/gradients, WMO code mapping
 │   │   ├── version.ts          # GENERATO da version.json - non modificare a mano
@@ -279,7 +282,7 @@ cd frontend-web && npm run build
 
 ## Testing
 
-- Web tests are in `frontend-web/__tests__/` (20 suites: api, components, weather-utils,
+- Web tests are in `frontend-web/__tests__/` (21 suites: api, claude, components, weather-utils,
   air-quality, narrative, hourly-detail, week-view, astro, sources, next-hour, pollen, snow, storm,
   garden, solar, sky, sea, activities, dashboard, version), `npm test` from the repo root. `hourly-detail` pins the clock with fake
   timers: since the day strip drops past days, a suite with dates hardcoded in the past would
@@ -293,7 +296,7 @@ cd frontend-web && npm run build
 - `windUnits.test.ts` checks the m/s convention across **all** connectors at once: a
   per-connector test would not catch a unit mismatch, since each one is self-consistent
 - `cd backend && npm run typecheck` for `tsc --noEmit` (covers the tests too)
-- E2E: `cd frontend-web && npm run test:e2e` - 58 scenarios × 2 viewports (Playwright).
+- E2E: `cd frontend-web && npm run test:e2e` - 64 scenarios × 2 viewports (Playwright).
   Since the dashboard was reorganised into sections, a scenario that checks content inside
   one of them opens it first with the `openSection` helper in `e2e/fixtures/api.ts` (since the
   2026-11 revamp it clicks the first *visible* navigation link — sidebar on desktop, tab bar or
@@ -409,6 +412,8 @@ WeatherCondition   // 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | '
 ```
 
 ## Recent Implementations
+
+- **Claude sul web** (2026-12-28): parità con iOS. `TodayBriefing` sta fra nowcast e ore; con il racconto presente `DayNarrative` passa a `adviceOnly`, o la giornata sarebbe raccontata due volte. Il briefing si chiede **dopo** la previsione (insieme, il backend la calcolerebbe due volte) e senza tentativi automatici, perché ognuno può costare. La conversazione vive in `page.tsx` tramite `useWeatherChat` ed è legata all'id utente, così su un computer condiviso non passa a chi accede dopo. `fetchJSON` ora lancia `ApiError` con `status` e `code`. La chat con accesso è coperta da Jest (`claude`), il resto da `e2e/claude.spec.ts`.
 
 - **Claude nell'app iOS, rilascio 1.5.0 (build 6)** (2026-12-28, backend + iOS): racconto della giornata, previsione descrittiva a 48 ore con fiducia per fascia, spiegazioni di aria, allerte e fonti, domande aperte sullo storico dal 1940. In iOS: `Services/ClaudeService.swift` (chiamate e `BriefingStore`), `UI/Features/Claude/` (scheda, dettaglio 48 ore, chat), `Models/Briefing.swift`. La chat chiede accesso e consenso prima del primo invio. Migrazione 025 provata su Postgres 16 locale; **niente Swift compilato e nessuna chiamata reale a Claude** da qui. Costi, limiti e attivazione in `docs/CLAUDE_AI.md`.
 

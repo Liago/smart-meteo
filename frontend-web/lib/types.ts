@@ -454,3 +454,50 @@ export interface AccuracyResponse {
 }
 
 export type WeatherCondition = 'clear' | 'cloudy' | 'rain' | 'snow' | 'storm' | 'fog' | 'unknown';
+
+/** Una fascia delle prossime 48 ore, con il testo di Claude. */
+export interface BriefingPeriod {
+	id: string;
+	label: string;
+	text: string;
+	temp_min: number;
+	temp_max: number;
+	precipitation_prob: number | null;
+	gust_kmh: number | null;
+	/** Calcolata dal backend, non dal modello. */
+	confidence: 'alta' | 'media' | 'bassa';
+	reasons: string[];
+}
+
+export interface BriefingAlert {
+	/** Lo stesso id dell'allerta nella previsione. */
+	id: string;
+	explanation: string;
+	advice: string;
+}
+
+/** Risposta di `GET /api/ai/briefing`. */
+export interface Briefing {
+	generated_at: string;
+	title: string;
+	day: string;
+	/** Confronto con la media climatica; assente se l'archivio non risponde. */
+	comparison: string | null;
+	reliability: string;
+	periods: BriefingPeriod[];
+	air: string | null;
+	sources: string | null;
+	alerts: BriefingAlert[];
+	normal: { period: string; temp_max: number; temp_min: number } | null;
+}
+
+export interface ChatTurn {
+	role: 'user' | 'assistant';
+	text: string;
+}
+
+export interface ChatAnswer {
+	answer: string;
+	/** Domande rimaste oggi a questo utente. */
+	remaining: number;
+}
