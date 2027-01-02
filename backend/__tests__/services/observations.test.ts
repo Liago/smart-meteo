@@ -150,8 +150,8 @@ describe('fetchObservedTemperatures', () => {
 		expect(params.start_date).toBe(WINDOW.date);
 		expect(params.end_date).toBe(WINDOW.date);
 		expect(params.hourly).toBe('temperature_2m');
-		// timezone:auto, così le chiavi orarie sono in ora locale come i
-		// timestamp che l'engine archivia.
-		expect(params.timezone).toBe('auto');
+		// UTC come i timestamp che l'engine archivia: con l'ora locale ogni
+		// previsione verrebbe confrontata con un'ora diversa dalla sua.
+		expect(params.timezone).toBe('UTC');
 	});
 });

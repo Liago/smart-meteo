@@ -21,7 +21,7 @@ import axios from 'axios';
  *     quando l'archivio non ha dati per quel punto.
  */
 
-/** Temperature osservate, indicizzate per ora locale troncata ("2026-09-05T14"). */
+/** Temperature osservate, indicizzate per ora UTC troncata ("2026-09-05T14"). */
 export type ObservedTemperatures = Map<string, number>;
 
 export interface ObservationWindow {
@@ -42,9 +42,9 @@ export const ARCHIVE_LAG_DAYS = 6;
 const ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive';
 const METEOSTAT_URL = 'https://meteostat.p.rapidapi.com/point/hourly';
 
-/** Chiave di uno slot osservato: ora locale troncata all'ora. */
-export function hourKey(isoLocalTime: string): string {
-	return isoLocalTime.replace(' ', 'T').slice(0, 13);
+/** Chiave di uno slot: ora UTC troncata all'ora, senza conversioni di fuso. */
+export function hourKey(isoUtcTime: string): string {
+	return isoUtcTime.replace(' ', 'T').slice(0, 13);
 }
 
 /**
@@ -66,7 +66,9 @@ async function fromArchive(window: ObservationWindow): Promise<ObservedTemperatu
 			start_date: window.date,
 			end_date: window.date,
 			hourly: 'temperature_2m',
-			timezone: 'auto',
+			// UTC come `raw_forecasts.fetched_at`, con cui queste ore vengono
+			// accoppiate: con l'ora locale il confronto slittava di 1-2 ore in Italia.
+			timezone: 'UTC',
 		},
 	});
 

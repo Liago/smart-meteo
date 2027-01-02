@@ -109,6 +109,29 @@ interface RawForecastRow {
 }
 
 /**
+ * Tiene una sola riga per fonte e ora, fra quelle di una stessa località.
+ *
+ * La cache dura 30 minuti, quindi la stessa ora viene spesso archiviata due
+ * volte. Due righe con la stessa chiave nello stesso upsert fanno rifiutare a
+ * Postgres l'intero blocco («ON CONFLICT DO UPDATE command cannot affect row a
+ * second time»): si perdevano tutti i campioni della giornata.
+ *
+ * Resta la riga più vicina all'inizio dell'ora, perché la temperatura osservata
+ * è quella dell'ora in punto.
+ */
+function onePerSourceAndHour(rows: RawForecastRow[]): RawForecastRow[] {
+	const kept = new Map<string, RawForecastRow>();
+	for (const row of rows) {
+		const key = `${row.source_id}|${hourKey(row.fetched_at)}`;
+		const current = kept.get(key);
+		if (!current || Date.parse(row.fetched_at) < Date.parse(current.fetched_at)) {
+			kept.set(key, row);
+		}
+	}
+	return [...kept.values()];
+}
+
+/**
  * Confronta le previsioni archiviate di un giorno con le osservazioni e
  * ricalcola il MAE sulla finestra scorrevole.
  *
@@ -168,7 +191,7 @@ export async function recomputeAccuracy(now: Date = new Date()): Promise<Accurac
 		}
 		run.locations++;
 
-		for (const row of locationRows) {
+		for (const row of onePerSourceAndHour(locationRows)) {
 			if (row.temp == null) continue;
 			const observed = temperatures.get(hourKey(row.fetched_at));
 			if (observed == null) continue;

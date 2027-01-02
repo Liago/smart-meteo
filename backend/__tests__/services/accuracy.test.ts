@@ -45,6 +45,15 @@ jest.mock('../../services/supabase', () => {
 			order: () => self,
 			limit: () => self,
 			upsert: async (rows: any[], options?: any) => {
+				// Come Postgres: due righe con la stessa chiave di conflitto nello
+				// stesso comando fanno fallire l'intero blocco.
+				const columns: string[] = options?.onConflict?.split(',') ?? [];
+				const keys = rows.map((r) => columns.map((c) => r[c]).join('|'));
+				if (columns.length > 0 && new Set(keys).size < keys.length) {
+					return {
+						error: { message: 'ON CONFLICT DO UPDATE command cannot affect row a second time' },
+					};
+				}
 				upserts.push({ table, rows, options });
 				return { error: null };
 			},
@@ -188,6 +197,37 @@ describe('recomputeAccuracy', () => {
 
 		// Due decimali ≈ 1 km: un solo punto, una sola chiamata.
 		expect(fetchObservedTemperatures).toHaveBeenCalledTimes(1);
+	});
+
+	it('due letture nella stessa ora danno un solo campione, il più vicino all ora in punto', async () => {
+		// Coordinate quasi identiche e ordine sparso, come arrivano dal database.
+		rawForecastRows = [
+			{ source_id: 'open-meteo', latitude: 45.4642, longitude: 9.19, temp: 23, fetched_at: `${GIORNO}T14:47:00+00:00` },
+			{ source_id: 'open-meteo', latitude: 45.4643, longitude: 9.1901, temp: 21, fetched_at: `${GIORNO}T14:02:00.5+00:00` },
+			{ source_id: 'weatherapi', latitude: 45.4642, longitude: 9.19, temp: 22, fetched_at: `${GIORNO}T14:47:00+00:00` },
+			{ source_id: 'open-meteo', latitude: 45.4642, longitude: 9.19, temp: 19, fetched_at: `${GIORNO}T15:20:00+00:00` },
+		];
+		observed.set(`${GIORNO}T14`, 20);
+		observed.set(`${GIORNO}T15`, 19);
+
+		const run = await recomputeAccuracy(NOW);
+
+		expect(run.samples).toBe(3);
+		const campioni = upserts.find((u) => u.table === 'accuracy_samples')!.rows;
+		const delleDue = campioni.filter(
+			(c: any) => c.source_id === 'open-meteo' && c.observed_at === `${GIORNO}T14:00:00Z`
+		);
+		expect(delleDue.map((c: any) => c.forecast_value)).toEqual([21]);
+	});
+
+	it('località diverse nella stessa ora restano campioni distinti', async () => {
+		rawForecastRows = [
+			{ source_id: 'open-meteo', latitude: 45.46, longitude: 9.19, temp: 20, fetched_at: `${GIORNO}T14:00:00Z` },
+			{ source_id: 'open-meteo', latitude: 44.06, longitude: 12.57, temp: 21, fetched_at: `${GIORNO}T14:00:00Z` },
+		];
+		observed.set(`${GIORNO}T14`, 20);
+
+		expect((await recomputeAccuracy(NOW)).samples).toBe(2);
 	});
 
 	it('l inserimento è idempotente sulla chiave del confronto', async () => {

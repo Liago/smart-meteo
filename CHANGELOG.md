@@ -13,6 +13,15 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Corretto
+
+- **Pesi delle fonti:** due letture della stessa località nella stessa ora
+  facevano rifiutare al database tutti i confronti della giornata. Ora ne resta
+  una sola per fonte e ora.
+- **Pesi delle fonti:** le previsioni, in UTC, venivano confrontate con le
+  temperature osservate in ora locale, cioè con un'ora diversa. Ora entrambe
+  sono in UTC.
+
 ## [1.6.0] — 2026-12-28 (build 7)
 
 ### Aggiunto
