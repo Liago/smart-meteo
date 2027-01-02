@@ -25,6 +25,7 @@ import { buildActivities } from '../utils/activities';
 import { aggregateWindDirection, aggregateWindGust } from '../utils/wind';
 import { computeConsensus } from '../utils/consensus';
 import { weightedMean, weightedVote } from '../utils/aggregate';
+import { countIndependentSources, splitTwinWeights, splitTwinWeightsIn } from '../utils/twins';
 import { WeatherConditionWeights, AirQualityDetail, WeatherAlert } from '../types';
 import { sources } from '../routes/sources';
 import { supabase } from '../services/supabase';
@@ -109,22 +110,27 @@ const SOURCE_FETCHERS: Record<string, (lat: number, lon: number) => Promise<Unif
 	),
 };
 
+/** Valore di una fonte con il suo peso; `source` serve a riconoscere le gemelle. */
+type Weighted = { val: number; weight: number; source: string };
+/** Voto di una fonte sulla condizione del cielo. */
+type WeightedVoteItem = { code: string; weight: number; source: string };
+
 interface AggregationData {
-	temp: { val: number; weight: number }[];
-	feels_like: { val: number; weight: number }[];
-	humidity: { val: number; weight: number }[];
-	wind_speed: { val: number; weight: number }[];
-	wind_direction: { val: number; weight: number }[];
-	wind_gust: { val: number; weight: number }[];
-	precipitation_prob: { val: number; weight: number }[];
-	precipitation_intensity: { val: number; weight: number }[];
-	aqi: { val: number; weight: number }[];
-	pressure: { val: number; weight: number }[];
-	uv_index: { val: number; weight: number }[];
-	visibility: { val: number; weight: number }[];
-	cloud_cover: { val: number; weight: number }[];
-	dew_point: { val: number; weight: number }[];
-	conditions: { [key: string]: number };
+	temp: Weighted[];
+	feels_like: Weighted[];
+	humidity: Weighted[];
+	wind_speed: Weighted[];
+	wind_direction: Weighted[];
+	wind_gust: Weighted[];
+	precipitation_prob: Weighted[];
+	precipitation_intensity: Weighted[];
+	aqi: Weighted[];
+	pressure: Weighted[];
+	uv_index: Weighted[];
+	visibility: Weighted[];
+	cloud_cover: Weighted[];
+	dew_point: Weighted[];
+	conditions: WeightedVoteItem[];
 }
 
 /**
@@ -334,7 +340,7 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 	console.log(`Received ${validForecasts.length} valid forecasts from: ${validForecasts.map(f => f.source).join(', ')}`);
 
 	// 4. Aggregation Logic
-	const aggregation: AggregationData = {
+	const collected: AggregationData = {
 		temp: [],
 		feels_like: [],
 		humidity: [],
@@ -349,7 +355,7 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 		visibility: [],
 		cloud_cover: [],
 		dew_point: [],
-		conditions: {}
+		conditions: []
 	};
 
 	const accuracyMap = await accuracyMapPromise;
@@ -371,7 +377,7 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 
 		const pushValue = (key: keyof Omit<AggregationData, 'conditions'>, val: number | null | undefined) => {
 			if (val !== null && val !== undefined) {
-				aggregation[key].push({ val, weight });
+				collected[key].push({ val, weight, source: f.source });
 			}
 		};
 		pushValue('temp', f.temp);
@@ -390,15 +396,23 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 		pushValue('dew_point', f.dew_point);
 
 		const code = f.condition_code || 'unknown';
-		if (!aggregation.conditions[code]) aggregation.conditions[code] = 0;
-		aggregation.conditions[code] += weight;
+		collected.conditions.push({ code, weight, source: f.source });
 	});
+
+	// Le fonti che ridistribuiscono lo stesso dato si dividono il peso, grandezza
+	// per grandezza: vedi `utils/twins.ts`.
+	const aggregation = splitTwinWeightsIn(collected);
 
 	const avg = weightedMean;
 
-	// `aggregation.conditions` è già una mappa codice → peso accumulato.
+	// Mappa codice → peso accumulato: a parità di peso l'ordine delle chiavi
+	// decide, e deve restare quello di sempre.
+	const conditionWeights: Record<string, number> = {};
+	for (const { code, weight } of aggregation.conditions) {
+		conditionWeights[code] = (conditionWeights[code] ?? 0) + weight;
+	}
 	let bestCondition = weightedVote(
-		Object.entries(aggregation.conditions).map(([code, weight]) => ({ code, weight }))
+		Object.entries(conditionWeights).map(([code, weight]) => ({ code, weight }))
 	);
 
 	const aggCloudCover = avg(aggregation.cloud_cover);
@@ -418,24 +432,24 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 					dailyMap.set(d.date, { temp_max: [], temp_min: [], precip_prob: [], codes: [], uv_index_max: [], precip_mm: [], snowfall_cm: [] });
 				}
 				const entry = dailyMap.get(d.date)!;
-				if (d.temp_max !== null) entry.temp_max.push({ val: d.temp_max, weight: sourceWeight });
-				if (d.temp_min !== null) entry.temp_min.push({ val: d.temp_min, weight: sourceWeight });
-				if (d.precipitation_prob !== null) entry.precip_prob.push({ val: d.precipitation_prob, weight: sourceWeight });
-				if (d.uv_index_max != null) entry.uv_index_max.push(d.uv_index_max);
-				if (d.precipitation_mm != null) entry.precip_mm.push({ val: d.precipitation_mm, weight: sourceWeight });
-				if (d.snowfall_cm != null) entry.snowfall_cm.push({ val: d.snowfall_cm, weight: sourceWeight });
-				entry.codes.push({ code: d.condition_code, weight: sourceWeight });
+				if (d.temp_max !== null) entry.temp_max.push({ val: d.temp_max, weight: sourceWeight, source: f.source });
+				if (d.temp_min !== null) entry.temp_min.push({ val: d.temp_min, weight: sourceWeight, source: f.source });
+				if (d.precipitation_prob !== null) entry.precip_prob.push({ val: d.precipitation_prob, weight: sourceWeight, source: f.source });
+				if (d.uv_index_max != null) entry.uv_index_max.push({ val: d.uv_index_max, weight: sourceWeight, source: f.source });
+				if (d.precipitation_mm != null) entry.precip_mm.push({ val: d.precipitation_mm, weight: sourceWeight, source: f.source });
+				if (d.snowfall_cm != null) entry.snowfall_cm.push({ val: d.snowfall_cm, weight: sourceWeight, source: f.source });
+				entry.codes.push({ code: d.condition_code, weight: sourceWeight, source: f.source });
 			});
 		}
 	});
 
 	const aggregatedDaily = Array.from(dailyMap.keys()).sort().slice(0, 7).map(date => {
-		const data = dailyMap.get(date)!;
+		const data = splitTwinWeightsIn(dailyMap.get(date)!);
 		const bestCode = weightedVote(data.codes);
 
 		// L'UV è un estremo: mediarlo fra fonti smorzerebbe il picco di cui
 		// l'utente va avvisato.
-		const uvMax = data.uv_index_max.length > 0 ? Math.max(...data.uv_index_max) : undefined;
+		const uvMax = data.uv_index_max.length > 0 ? Math.max(...data.uv_index_max.map((u: Weighted) => u.val)) : undefined;
 		return {
 			date,
 			temp_max: weightedMean(data.temp_max),
@@ -478,12 +492,11 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 		return normalizedTime.slice(0, 13) + ':00';
 	};
 
-	type Weighted = { val: number; weight: number };
 	const hourlyMap = new Map<string, {
 		temps: Weighted[];
 		feels_like: Weighted[];
 		probs: Weighted[];
-		codes: { code: string; weight: number }[];
+		codes: WeightedVoteItem[];
 		humidities: Weighted[];
 		wind_speeds: Weighted[];
 		uv_indices: Weighted[];
@@ -518,53 +531,54 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 					hourlyMap.set(timeKey, { temps: [], feels_like: [], probs: [], codes: [], humidities: [], wind_speeds: [], uv_indices: [], precip_mm: [], wind_directions: [], wind_gusts: [], snowfall_cm: [], snow_depth_cm: [], freezing_levels: [], soil_temperatures: [], soil_temperatures_root: [], soil_moistures: [], evapotranspirations: [], vapour_deficits: [], irradiances: [], sunshines: [], clouds: [], clouds_low: [], clouds_mid: [], clouds_high: [], capes: [], lifted_indices: [], cins: [], thunder_probs: [] });
 				}
 				const entry = hourlyMap.get(timeKey)!;
-				if (h.temp != null) entry.temps.push({ val: h.temp, weight: sourceWeight });
-				if (h.feels_like != null) entry.feels_like.push({ val: h.feels_like, weight: sourceWeight });
-				if (h.precipitation_prob != null) entry.probs.push({ val: h.precipitation_prob, weight: sourceWeight });
-				if (h.humidity != null) entry.humidities.push({ val: h.humidity, weight: sourceWeight });
-				if (h.wind_speed != null) entry.wind_speeds.push({ val: h.wind_speed, weight: sourceWeight });
-				if (h.uv_index != null) entry.uv_indices.push({ val: h.uv_index, weight: sourceWeight });
+				if (h.temp != null) entry.temps.push({ val: h.temp, weight: sourceWeight, source: f.source });
+				if (h.feels_like != null) entry.feels_like.push({ val: h.feels_like, weight: sourceWeight, source: f.source });
+				if (h.precipitation_prob != null) entry.probs.push({ val: h.precipitation_prob, weight: sourceWeight, source: f.source });
+				if (h.humidity != null) entry.humidities.push({ val: h.humidity, weight: sourceWeight, source: f.source });
+				if (h.wind_speed != null) entry.wind_speeds.push({ val: h.wind_speed, weight: sourceWeight, source: f.source });
+				if (h.uv_index != null) entry.uv_indices.push({ val: h.uv_index, weight: sourceWeight, source: f.source });
 				// Direzione e raffica non sono medie: la prima è circolare, la
 				// seconda va presa al massimo.
-				if (h.wind_direction != null) entry.wind_directions.push({ val: h.wind_direction, weight: sourceWeight });
-				if (h.wind_gust != null) entry.wind_gusts.push({ val: h.wind_gust, weight: sourceWeight });
+				if (h.wind_direction != null) entry.wind_directions.push({ val: h.wind_direction, weight: sourceWeight, source: f.source });
+				if (h.wind_gust != null) entry.wind_gusts.push({ val: h.wind_gust, weight: sourceWeight, source: f.source });
 				// NB: openweathermap non popola precipitation_mm sull'hourly perché i suoi
 				// slot sono totali su 3 ore e non sono confrontabili con gli accumuli orari
 				// delle altre fonti. Contribuisce solo alla somma giornaliera.
-				if (h.precipitation_mm != null) entry.precip_mm.push({ val: h.precipitation_mm, weight: sourceWeight });
+				if (h.precipitation_mm != null) entry.precip_mm.push({ val: h.precipitation_mm, weight: sourceWeight, source: f.source });
 				// Neve: la portano solo i modelli Open-Meteo, le altre fonti non
 				// espongono né il manto né la quota dello zero termico.
-				if (h.snowfall_cm != null) entry.snowfall_cm.push({ val: h.snowfall_cm, weight: sourceWeight });
-				if (h.snow_depth_cm != null) entry.snow_depth_cm.push({ val: h.snow_depth_cm, weight: sourceWeight });
-				if (h.freezing_level != null) entry.freezing_levels.push({ val: h.freezing_level, weight: sourceWeight });
-				if (h.soil_temperature != null) entry.soil_temperatures.push({ val: h.soil_temperature, weight: sourceWeight });
+				if (h.snowfall_cm != null) entry.snowfall_cm.push({ val: h.snowfall_cm, weight: sourceWeight, source: f.source });
+				if (h.snow_depth_cm != null) entry.snow_depth_cm.push({ val: h.snow_depth_cm, weight: sourceWeight, source: f.source });
+				if (h.freezing_level != null) entry.freezing_levels.push({ val: h.freezing_level, weight: sourceWeight, source: f.source });
+				if (h.soil_temperature != null) entry.soil_temperatures.push({ val: h.soil_temperature, weight: sourceWeight, source: f.source });
 				// Dati agronomici: li porta solo Open-Meteo.
-				if (h.soil_temperature_root != null) entry.soil_temperatures_root.push({ val: h.soil_temperature_root, weight: sourceWeight });
-				if (h.soil_moisture != null) entry.soil_moistures.push({ val: h.soil_moisture, weight: sourceWeight });
-				if (h.evapotranspiration != null) entry.evapotranspirations.push({ val: h.evapotranspiration, weight: sourceWeight });
-				if (h.vapour_pressure_deficit != null) entry.vapour_deficits.push({ val: h.vapour_pressure_deficit, weight: sourceWeight });
+				if (h.soil_temperature_root != null) entry.soil_temperatures_root.push({ val: h.soil_temperature_root, weight: sourceWeight, source: f.source });
+				if (h.soil_moisture != null) entry.soil_moistures.push({ val: h.soil_moisture, weight: sourceWeight, source: f.source });
+				if (h.evapotranspiration != null) entry.evapotranspirations.push({ val: h.evapotranspiration, weight: sourceWeight, source: f.source });
+				if (h.vapour_pressure_deficit != null) entry.vapour_deficits.push({ val: h.vapour_pressure_deficit, weight: sourceWeight, source: f.source });
 				// Radiazione solare: la portano solo i modelli Open-Meteo.
-				if (h.solar_irradiance != null) entry.irradiances.push({ val: h.solar_irradiance, weight: sourceWeight });
-				if (h.sunshine_duration != null) entry.sunshines.push({ val: h.sunshine_duration, weight: sourceWeight });
+				if (h.solar_irradiance != null) entry.irradiances.push({ val: h.solar_irradiance, weight: sourceWeight, source: f.source });
+				if (h.sunshine_duration != null) entry.sunshines.push({ val: h.sunshine_duration, weight: sourceWeight, source: f.source });
 				// Nuvolosità per quota: serve ai tramonti e al cielo notturno.
-				if (h.cloud_cover != null) entry.clouds.push({ val: h.cloud_cover, weight: sourceWeight });
-				if (h.cloud_cover_low != null) entry.clouds_low.push({ val: h.cloud_cover_low, weight: sourceWeight });
-				if (h.cloud_cover_mid != null) entry.clouds_mid.push({ val: h.cloud_cover_mid, weight: sourceWeight });
-				if (h.cloud_cover_high != null) entry.clouds_high.push({ val: h.cloud_cover_high, weight: sourceWeight });
+				if (h.cloud_cover != null) entry.clouds.push({ val: h.cloud_cover, weight: sourceWeight, source: f.source });
+				if (h.cloud_cover_low != null) entry.clouds_low.push({ val: h.cloud_cover_low, weight: sourceWeight, source: f.source });
+				if (h.cloud_cover_mid != null) entry.clouds_mid.push({ val: h.cloud_cover_mid, weight: sourceWeight, source: f.source });
+				if (h.cloud_cover_high != null) entry.clouds_high.push({ val: h.cloud_cover_high, weight: sourceWeight, source: f.source });
 				// Indici convettivi: li portano i modelli Open-Meteo, la
 				// probabilità di tuono la sola WorldWeatherOnline.
-				if (h.cape != null) entry.capes.push({ val: h.cape, weight: sourceWeight });
-				if (h.lifted_index != null) entry.lifted_indices.push({ val: h.lifted_index, weight: sourceWeight });
-				if (h.convective_inhibition != null) entry.cins.push({ val: h.convective_inhibition, weight: sourceWeight });
-				if (h.thunder_prob != null) entry.thunder_probs.push({ val: h.thunder_prob, weight: sourceWeight });
-				entry.codes.push({ code: h.condition_code, weight: sourceWeight });
+				if (h.cape != null) entry.capes.push({ val: h.cape, weight: sourceWeight, source: f.source });
+				if (h.lifted_index != null) entry.lifted_indices.push({ val: h.lifted_index, weight: sourceWeight, source: f.source });
+				if (h.convective_inhibition != null) entry.cins.push({ val: h.convective_inhibition, weight: sourceWeight, source: f.source });
+				if (h.thunder_prob != null) entry.thunder_probs.push({ val: h.thunder_prob, weight: sourceWeight, source: f.source });
+				entry.codes.push({ code: h.condition_code, weight: sourceWeight, source: f.source });
 			});
 		}
 	});
 
 	const aggregatedHourly = Array.from(hourlyMap.entries())
 		.sort(([a], [b]) => a.localeCompare(b))
-		.map(([time, data]) => {
+		.map(([time, slot]) => {
+			const data = splitTwinWeightsIn(slot);
 			const bestCode = weightedVote(data.codes);
 
 			// L'indice temporali si calcola UNA volta sugli indici già mediati,
@@ -676,8 +690,8 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 	// I modelli non concordano sull'orografia della cella, quindi si media.
 	const elevations = validForecasts
 		.filter(f => f.elevation != null)
-		.map(f => ({ val: f.elevation as number, weight: weightOf(f.source) }));
-	const elevation = elevations.length > 0 ? weightedMean(elevations) : null;
+		.map(f => ({ val: f.elevation as number, weight: weightOf(f.source), source: f.source }));
+	const elevation = elevations.length > 0 ? weightedMean(splitTwinWeights(elevations)) : null;
 
 	// La finestra parte dall'ora corrente *locale*: le fonti portano anche slot
 	// passati, e un manto di ieri non è quello di adesso.
@@ -757,7 +771,8 @@ export async function getSmartForecast(lat: number, lon: number): Promise<any> {
 	const consensus = computeConsensus(
 		aggregation.temp,
 		aggregation.precipitation_prob,
-		validForecasts.length
+		validForecasts.length,
+		countIndependentSources(validForecasts.map(f => f.source))
 	);
 
 	// «Buona giornata per…»: si calcola qui perché ha bisogno della qualità

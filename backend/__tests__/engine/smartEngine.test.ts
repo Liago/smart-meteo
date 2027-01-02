@@ -863,6 +863,92 @@ describe('modelli Open-Meteo come fonti distinte', () => {
 	});
 });
 
+describe('fonti gemelle', () => {
+	const ORA = '2026-09-12T15:00';
+	const ora = (extra: Record<string, unknown> = {}) => [
+		{ time: ORA, temp: 20, precipitation_prob: 0, condition_code: 'clear', ...extra },
+	];
+	const giorno = (temp_max: number) => [
+		{ date: '2026-09-12', temp_max, temp_min: 10, precipitation_prob: 0, condition_code: 'clear' },
+	];
+
+	it('nel valore corrente valgono una fonte sola', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 10 });
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', { temp: 10 });
+		sourceResponses['openweathermap'] = forecast('openweathermap', { temp: 20 });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		// (10*0.5 + 10*0.5 + 20*1) / 2 = 15; contate due volte darebbero 13.3.
+		expect(r.current.temperature).toBeCloseTo(15, 1);
+	});
+
+	it('se una manca l altra pesa per intero', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 10 });
+		sourceResponses['openweathermap'] = forecast('openweathermap', { temp: 20 });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		expect(r.current.temperature).toBeCloseTo(15, 1);
+	});
+
+	it('se una tace su una grandezza, lì l altra pesa per intero', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 10, humidity: 40 });
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', { temp: 10, humidity: null });
+		sourceResponses['openweathermap'] = forecast('openweathermap', { temp: 20, humidity: 80 });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		expect(r.current.temperature).toBeCloseTo(15, 1);
+		// 60 a pesi pieni; dimezzando la fonte intera sarebbe 66.7.
+		expect(r.current.humidity).toBeCloseTo(60, 1);
+	});
+
+	it('la regola vale anche per i giorni e per le ore', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 10, daily: giorno(10), hourly: ora({ temp: 10 }) });
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', { temp: 10, daily: giorno(10), hourly: ora({ temp: 10 }) });
+		sourceResponses['openweathermap'] = forecast('openweathermap', { temp: 20, daily: giorno(20), hourly: ora({ temp: 20 }) });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		expect(r.daily[0].temp_max).toBeCloseTo(15, 1);
+		expect(r.hourly[0].temp).toBeCloseTo(15, 1);
+	});
+
+	it('due gemelle d accordo non battono una fonte indipendente più pesante sul cielo', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 20, condition_code: 'rain' });
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', { temp: 20, condition_code: 'rain' });
+		sourceResponses['tomorrow.io'] = forecast('tomorrow.io', { temp: 20, condition_code: 'snow' });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		expect(r.current.condition).toBe('snow');
+	});
+
+	it('la probabilità di tuono di WWO resta intatta', async () => {
+		sourceResponses['weatherapi'] = forecast('weatherapi', { temp: 20, hourly: ora() });
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', { temp: 20, hourly: ora({ thunder_prob: 70 }) });
+
+		const r = await getSmartForecast(LAT, LON);
+
+		expect(r.hourly[0].thunder_prob).toBe(70);
+	});
+
+	it('non alzano la fiducia, ma restano contate fra le fonti che hanno risposto', async () => {
+		const dati = { temp: 20, precipitation_prob: 10 };
+		sourceResponses['weatherapi'] = forecast('weatherapi', dati);
+		sourceResponses['openweathermap'] = forecast('openweathermap', dati);
+		const senza = await getSmartForecast(LAT, LON);
+
+		sourceResponses['worldweatheronline'] = forecast('worldweatheronline', dati);
+		const con = await getSmartForecast(LAT, LON);
+
+		expect(con.confidence.score).toBe(senza.confidence.score);
+		expect(con.confidence.sources_count).toBe(3);
+		expect(con.sources_used).toHaveLength(3);
+	});
+});
+
 describe('banda di incertezza dall ensemble', () => {
 	const hour = (time: string) => ({
 		time,

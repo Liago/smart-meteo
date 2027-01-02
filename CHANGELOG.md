@@ -13,6 +13,13 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 
 ## [Non rilasciato]
 
+### Modificato
+
+- **Pesi delle fonti:** WeatherAPI e WorldWeatherOnline, che sembrano servire lo
+  stesso dato, ora si dividono il peso quando rispondono entrambe e per la
+  fiducia contano come una voce sola. Se una delle due manca, o tace su una
+  grandezza, l'altra pesa per intero.
+
 ### Corretto
 
 - **Pesi delle fonti:** due letture della stessa località nella stessa ora

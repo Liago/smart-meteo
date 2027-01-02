@@ -53,6 +53,7 @@ smart-meteo/
 │   │   ├── precipitation.ts    # mm aggregation (wet-fraction gate)
 │   │   ├── wind.ts             # Circular mean for direction, max for gusts
 │   │   ├── reliability.ts      # 48h periods, WMO likelihood terms, confidence + reasons
+│   │   ├── twins.ts            # Sources serving the same data share one vote
 │   │   ├── consensus.ts        # Source agreement -> confidence score
 │   │   ├── snow.ts             # Snow line, snow phase, frost risk
 │   │   ├── storm.ts            # CAPE + lifted index -> 0-100 storm risk
@@ -288,7 +289,7 @@ cd frontend-web && npm run build
   timers: since the day strip drops past days, a suite with dates hardcoded in the past would
   have started failing on a calendar date rather than on a code change
 - Framework: Jest 30 + React Testing Library + ts-jest, jsdom environment
-- Backend tests: `cd backend && npm test` - **673 tests in 32 suites** (Jest + ts-jest,
+- Backend tests: `cd backend && npm test` - **692 tests in 33 suites** (Jest + ts-jest,
   node environment). `__tests__/utils/` for the pure aggregation functions,
   `__tests__/connectors/` for the 9 providers (axios-mock-adapter, fixtures as builders
   in `__tests__/fixtures/providers.ts`), `__tests__/engine/` for the aggregation with
@@ -328,6 +329,7 @@ cd frontend-web && npm run build
 - **Source weights** range from 0 (Weatherstack, disabled) through 0.8 (Meteostat) to 1.2 (Tomorrow.io, WeatherKit, ICON-D2), stored in the `SOURCE_WEIGHTS` constant (model weights live next to each model in `connectors/openmeteo.ts`), then scaled at runtime by `1 / (1 + MAE)` from the `source_accuracy` table
 - **The MAE is measured against observations**, not against the consensus of the other sources. Until Phase 6C it was the deviation from the aggregate, which rewarded conformity and penalised a source that was right while the others were wrong. `services/observations.ts` gets the observed temperatures from Open-Meteo Archive (ERA5, free, no key) with Meteostat as a fallback; each comparison is a row in `accuracy_samples`, and the MAE is **recomputed** over a 30-day sliding window instead of being updated as a never-decaying cumulative average. A source needs 20 samples before its MAE moves its weight
 - **What is verified is the nowcast**, not the +24h horizon: `raw_forecasts` stores each source's *current* values, not its forecast per horizon. Extending it needs a schema change - see `docs/GAP_ANALYSIS_2026-09.md` §3.4
+- **Twin sources share one vote** (`backend/utils/twins.ts`): WeatherAPI and WorldWeatherOnline appear to serve the same data (24 comparisons on 2026-12-27: never more than 0.5 °C apart, error correlation 0.92), so when both supply a quantity each keeps its weight divided by two, and they count as one voice in the consensus shrinkage. The split is **per quantity, not per source**: where one is silent the other keeps its full weight. `sources_count` still reports how many sources answered
 - **Meteostat is not a forecast source**: it reports observations, sometimes hours old, and they used to land in the average of the *current* temperature. It now has weight 0 and serves as ground truth for the accuracy job
 - **Air quality has two sources now**: WeatherAPI (EPA index 1-6 and pollutants) and Open-Meteo Air Quality (European AQI, same pollutants, plus pollen). They are merged rather than chosen between - while WeatherAPI was the only one, an outage left the dashboard with no AQI at all. WeatherAPI keeps precedence on each pollutant: those are the values users have seen for months, and the two sources do not use the same unit for carbon monoxide
 - **Pollen thresholds are per species** (`connectors/openmeteoAirQuality.ts`): 30 grains/m³ of grass is a heavy day for an allergy sufferer, the same 30 of olive is nothing. A single threshold would mislabel half the species. The panel shows the **daily peak**, not the current hour: people decide in the morning whether to go out. Pollen is modelled in Europe only - outside it the fields come back null and the block is omitted rather than shown as zero

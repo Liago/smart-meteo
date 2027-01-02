@@ -118,12 +118,16 @@ function agreementFromSpread(spread: number, maxSpread: number): number {
  *
  * @param temps valori di temperatura per fonte, con il peso della fonte
  * @param probs probabilità di precipitazione per fonte (0-100)
- * @param sourcesCount numero di fonti che hanno risposto
+ * @param sourcesCount numero di fonti che hanno risposto, riportato nella risposta
+ * @param independentCount quante di quelle sono voci indipendenti: due fonti che
+ *        ridistribuiscono lo stesso dato ne fanno una, e non devono alzare la
+ *        fiducia (vedi `twins.ts`)
  */
 export function computeConsensus(
 	temps: WeightedValue[],
 	probs: WeightedValue[],
-	sourcesCount: number
+	sourcesCount: number,
+	independentCount: number = sourcesCount
 ): ConsensusResult | null {
 	const temperature = weightedSpread(temps);
 	const precipitation_prob = weightedSpread(probs);
@@ -148,8 +152,8 @@ export function computeConsensus(
 	const totalShare = parts.reduce((sum, p) => sum + p.share, 0);
 	const rawAgreement = parts.reduce((sum, p) => sum + p.agreement * p.share, 0) / totalShare;
 
-	// Contrazione verso 0.5 in base al numero di fonti.
-	const n = Math.max(0, sourcesCount);
+	// Contrazione verso 0.5 in base al numero di voci indipendenti.
+	const n = Math.max(0, independentCount);
 	const confidenceInSample = n / (n + SHRINKAGE_K);
 	const shrunk = rawAgreement * confidenceInSample + 0.5 * (1 - confidenceInSample);
 
@@ -158,7 +162,7 @@ export function computeConsensus(
 	return {
 		score,
 		level: score >= 75 ? 'high' : score >= 50 ? 'medium' : 'low',
-		sources_count: n,
+		sources_count: Math.max(0, sourcesCount),
 		temperature,
 		precipitation_prob,
 	};
