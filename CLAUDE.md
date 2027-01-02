@@ -288,7 +288,7 @@ cd frontend-web && npm run build
   timers: since the day strip drops past days, a suite with dates hardcoded in the past would
   have started failing on a calendar date rather than on a code change
 - Framework: Jest 30 + React Testing Library + ts-jest, jsdom environment
-- Backend tests: `cd backend && npm test` - **669 tests in 32 suites** (Jest + ts-jest,
+- Backend tests: `cd backend && npm test` - **673 tests in 32 suites** (Jest + ts-jest,
   node environment). `__tests__/utils/` for the pure aggregation functions,
   `__tests__/connectors/` for the 9 providers (axios-mock-adapter, fixtures as builders
   in `__tests__/fixtures/providers.ts`), `__tests__/engine/` for the aggregation with

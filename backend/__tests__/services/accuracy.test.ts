@@ -17,6 +17,12 @@ let sampleRows: any[] = [];
 /** Righe restituite da source_accuracy. */
 let accuracyRows: any[] = [];
 
+/** Tetto di righe per risposta del server, come quello di Supabase. */
+const TETTO_PREDEFINITO = 1000;
+let serverMaxRows = TETTO_PREDEFINITO;
+/** Da quale riga in poi la lettura paginata fallisce; null = mai. */
+let failFromRow: number | null = null;
+
 /** Scritture osservate, per verificare cosa finisce sul database. */
 const upserts: { table: string; rows: any[]; options?: any }[] = [];
 /** Filtro `gte` applicato all'ultima query: serve a verificare la finestra. */
@@ -31,6 +37,8 @@ jest.mock('../../services/supabase', () => {
 	};
 
 	const chain = (table: string): any => {
+		let first = 0;
+		let last = Infinity;
 		const self: any = {
 			select: () => self,
 			eq: () => self,
@@ -44,6 +52,11 @@ jest.mock('../../services/supabase', () => {
 			not: () => self,
 			order: () => self,
 			limit: () => self,
+			range: (from: number, to: number) => {
+				first = from;
+				last = to;
+				return self;
+			},
 			upsert: async (rows: any[], options?: any) => {
 				// Come Postgres: due righe con la stessa chiave di conflitto nello
 				// stesso comando fanno fallire l'intero blocco.
@@ -58,7 +71,14 @@ jest.mock('../../services/supabase', () => {
 				return { error: null };
 			},
 			// Il query builder di Supabase è un thenable: `await query` esegue.
-			then: (resolve: any) => resolve({ data: rowsFor(table), error: null }),
+			// Come il server, non restituisce mai più righe del suo tetto.
+			then: (resolve: any) =>
+				failFromRow !== null && first >= failFromRow
+					? resolve({ data: null, error: { message: 'connessione persa' } })
+					: resolve({
+							data: rowsFor(table).slice(first, Math.min(last + 1, first + serverMaxRows)),
+							error: null,
+						}),
 		};
 		return self;
 	};
@@ -102,6 +122,8 @@ beforeEach(() => {
 	upserts.length = 0;
 	observed = new Map();
 	observedProvider = 'archive';
+	serverMaxRows = TETTO_PREDEFINITO;
+	failFromRow = null;
 });
 
 // ------------------------------------------------------------------- tests
@@ -230,6 +252,19 @@ describe('recomputeAccuracy', () => {
 		expect((await recomputeAccuracy(NOW)).samples).toBe(2);
 	});
 
+	it('legge tutte le previsioni della giornata, oltre il tetto di righe per risposta', async () => {
+		rawForecastRows = Array.from({ length: 1200 }, (_, i) => ({
+			source_id: `fonte-${i}`,
+			latitude: 45.46,
+			longitude: 9.19,
+			temp: 20,
+			fetched_at: `${GIORNO}T14:00:00Z`,
+		}));
+		observed.set(`${GIORNO}T14`, 20);
+
+		expect((await recomputeAccuracy(NOW)).samples).toBe(1200);
+	});
+
 	it('l inserimento è idempotente sulla chiave del confronto', async () => {
 		rawForecastRows = [
 			{ source_id: 'open-meteo', latitude: 45.46, longitude: 9.19, temp: 20, fetched_at: `${GIORNO}T14:00:00Z` },
@@ -258,6 +293,38 @@ describe('recomputeMaeFromSamples', () => {
 		const openMeteo = righe.find((r: any) => r.source_id === 'open-meteo');
 		expect(openMeteo.mae).toBe(2);
 		expect(openMeteo.sample_count).toBe(2);
+	});
+
+	// 300: il tetto è un'impostazione del progetto e può essere più basso.
+	it.each([1000, 300])('media tutti i campioni con un tetto di %i righe per risposta', async (tetto) => {
+		serverMaxRows = tetto;
+		// Errore 0 nei primi mille, 3 nei successivi: fermarsi alla prima
+		// risposta darebbe un MAE perfetto e falso.
+		sampleRows = Array.from({ length: 1500 }, (_, i) => ({
+			source_id: 'open-meteo',
+			metric: 'temperature',
+			abs_error: i < 1000 ? 0 : 3,
+			observation_source: 'archive',
+		}));
+
+		await recomputeMaeFromSamples();
+
+		const riga = upserts.find((u) => u.table === 'source_accuracy')!.rows[0];
+		expect(riga.sample_count).toBe(1500);
+		expect(riga.mae).toBe(1);
+	});
+
+	it('se una pagina fallisce non scrive un MAE parziale', async () => {
+		sampleRows = Array.from({ length: 1500 }, () => ({
+			source_id: 'open-meteo',
+			metric: 'temperature',
+			abs_error: 1,
+			observation_source: 'archive',
+		}));
+		failFromRow = 1000;
+
+		expect(await recomputeMaeFromSamples()).toBe(0);
+		expect(upserts).toHaveLength(0);
 	});
 
 	it('applica la finestra scorrevole: i campioni più vecchi non entrano', async () => {

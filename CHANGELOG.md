@@ -21,6 +21,8 @@ piattaforme: backend, web e iOS. Come si cambia: `docs/VERSIONING.md`.
 - **Pesi delle fonti:** le previsioni, in UTC, venivano confrontate con le
   temperature osservate in ora locale, cioè con un'ora diversa. Ora entrambe
   sono in UTC.
+- **Pesi delle fonti:** l'errore medio leggeva al massimo le prime 1000 righe.
+  Ora legge tutti i confronti della finestra di 30 giorni.
 
 ## [1.6.0] — 2026-12-28 (build 7)
 

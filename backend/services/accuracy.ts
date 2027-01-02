@@ -100,6 +100,41 @@ export interface AccuracyRun {
 	skipped: number;
 }
 
+/** Righe chieste per pagina: il tetto predefinito di Supabase per risposta. */
+const PAGE_SIZE = 1000;
+
+/**
+ * Legge tutte le righe di una query, una pagina alla volta.
+ *
+ * Supabase tronca in silenzio le risposte oltre il suo tetto, quindi una
+ * lettura sola darebbe un MAE calcolato su una parte arbitraria dei campioni.
+ * Si avanza di quante righe sono arrivate e ci si ferma alla pagina vuota: così
+ * funziona anche se il progetto ha un tetto più basso di `PAGE_SIZE`.
+ *
+ * Un errore a metà annulla tutto: niente medie su dati parziali.
+ *
+ * @param page la query di una pagina; deve avere un ordinamento univoco, o le
+ *             righe potrebbero ripetersi o saltare fra una pagina e l'altra
+ */
+async function fetchAllRows<T>(
+	page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+): Promise<{ rows: T[]; error: { message: string } | null }> {
+	const rows: T[] = [];
+	for (;;) {
+		const { data, error } = await page(rows.length, rows.length + PAGE_SIZE - 1);
+		if (error) return { rows: [], error };
+		if (!data || data.length === 0) return { rows, error: null };
+		for (const row of data) rows.push(row as T);
+	}
+}
+
+interface AccuracySampleRow {
+	source_id: string;
+	metric: string;
+	abs_error: number | string;
+	observation_source: string | null;
+}
+
 interface RawForecastRow {
 	source_id: string;
 	latitude: number;
@@ -148,25 +183,29 @@ export async function recomputeAccuracy(now: Date = new Date()): Promise<Accurac
 	console.log(`[Accuracy] Verifica del ${date} (ritardo archivio: ${ARCHIVE_LAG_DAYS} giorni)`);
 
 	// 1. Previsioni archiviate di quel giorno, per località.
-	const { data: rows, error } = await supabase
-		.from('raw_forecasts')
-		.select('source_id, latitude, longitude, temp, fetched_at')
-		.gte('fetched_at', `${date}T00:00:00Z`)
-		.lt('fetched_at', `${date}T23:59:59Z`)
-		.not('temp', 'is', null);
+	const { rows, error } = await fetchAllRows<RawForecastRow>((from, to) =>
+		supabase
+			.from('raw_forecasts')
+			.select('source_id, latitude, longitude, temp, fetched_at')
+			.gte('fetched_at', `${date}T00:00:00Z`)
+			.lt('fetched_at', `${date}T23:59:59Z`)
+			.not('temp', 'is', null)
+			.order('id')
+			.range(from, to)
+	);
 
 	if (error) {
 		console.error(`[Accuracy] Lettura di raw_forecasts fallita: ${error.message}`);
 		return run;
 	}
-	if (!rows || rows.length === 0) {
+	if (rows.length === 0) {
 		console.log('[Accuracy] Nessuna previsione archiviata per quel giorno');
 		return run;
 	}
 
 	// 2. Raggruppa per località: una chiamata di osservazioni per punto, non per riga.
 	const byLocation = new Map<string, RawForecastRow[]>();
-	for (const row of rows as RawForecastRow[]) {
+	for (const row of rows) {
 		// Arrotondamento a due decimali (~1 km): le richieste per coordinate
 		// quasi identiche condividono le stesse osservazioni.
 		const key = `${Number(row.latitude).toFixed(2)},${Number(row.longitude).toFixed(2)}`;
@@ -247,16 +286,20 @@ export async function recomputeMaeFromSamples(
 ): Promise<number> {
 	const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000).toISOString();
 
-	const { data, error } = await supabase
-		.from('accuracy_samples')
-		.select('source_id, metric, abs_error, observation_source')
-		.gte('observed_at', since);
+	const { rows, error } = await fetchAllRows<AccuracySampleRow>((from, to) =>
+		supabase
+			.from('accuracy_samples')
+			.select('source_id, metric, abs_error, observation_source')
+			.gte('observed_at', since)
+			.order('id')
+			.range(from, to)
+	);
 
 	if (error) {
 		console.error(`[Accuracy] Lettura dei campioni fallita: ${error.message}`);
 		return 0;
 	}
-	if (!data || data.length === 0) return 0;
+	if (rows.length === 0) return 0;
 
 	interface Bucket {
 		sum: number;
@@ -265,7 +308,7 @@ export async function recomputeMaeFromSamples(
 	}
 	const buckets = new Map<string, Bucket>();
 
-	for (const sample of data as any[]) {
+	for (const sample of rows) {
 		const key = `${sample.source_id}|${sample.metric}`;
 		if (!buckets.has(key)) buckets.set(key, { sum: 0, count: 0, providers: {} });
 		const bucket = buckets.get(key)!;
